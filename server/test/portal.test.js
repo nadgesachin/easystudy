@@ -244,21 +244,26 @@ test('schools come from the portal database without changing it', async () => {
   await portal.insertMany([
     { name: 'Govt. School Naroli', udiseCode: '26010100101', block: 'Naroli', district: 'DNH', isActive: true, principalName: 'Private' },
     { name: 'C.P.S. Dapada', isActive: true },
+    { name: (await School.findById(roomA.school)).name, udiseCode: '26010100103', isActive: true },
     { name: 'Merged School', udiseCode: '26010100102', isActive: false },
   ]);
   const snapshot = JSON.stringify(await portal.find().toArray());
-  config.portalMongoUri = `mongodb://${mongoose.connection.host}:${mongoose.connection.port}/dnh_portal`;
+  config.portalMongoUri = `mongodb://${mongoose.connection.host}:${mongoose.connection.port}/`;
+  config.portalDbName = 'dnh_portal';
   try {
     for (let i = 0; i < 2; i += 1) {
       const { body } = await admin.post('/api/admin/schools/sync').expect(200);
-      assert.deepEqual(body, { source: 'portal', count: 2 });
+      assert.deepEqual(body, { source: 'portal', count: 3 });
     }
     const saved = await School.find({ source: 'portal' }).lean();
-    assert.equal(saved.length, 2);
+    assert.equal(saved.length, 3);
     assert.ok(!JSON.stringify(saved).includes('Private'));
     assert.equal(JSON.stringify(await portal.find().toArray()), snapshot);
-    assert.ok(await School.exists({ _id: roomA.school }), 'a dummy school that is in use stays');
+    assert.equal((await School.findById(roomA.school)).code, '26010100103', 'a school in use keeps its classes and gets its real code');
+    assert.ok(await School.exists({ _id: roomB.school }), 'a listed school in use stays even if the portal does not have it');
+    assert.equal(await School.countDocuments({ source: 'list', _id: { $nin: await ClassRoom.distinct('school') } }), 0);
   } finally {
     config.portalMongoUri = '';
+    config.portalDbName = '';
   }
 });

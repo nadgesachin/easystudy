@@ -10,9 +10,12 @@ if (production && !process.env.JWT_SECRET) {
 export const config = {
   production,
   port: Number(process.env.PORT || 4000),
+  // Empty = every device on the network can reach the server.
+  host: process.env.HOST || undefined,
   mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/easystudy',
   // Optional: the DNH ICT portal's database, used only to read its school list.
   portalMongoUri: process.env.PORTAL_MONGODB_URI || '',
+  portalDbName: process.env.PORTAL_DB_NAME || '', // only if the address does not name the database
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-me',
   // The address people open in the browser. Passkeys are tied to its host name,
   // so changing it later means every parent has to register again.
@@ -32,7 +35,8 @@ export const config = {
   // Free chat with the panel bot. Without a key only the built-in commands work.
   openRouter: {
     url: 'https://openrouter.ai/api/v1/chat/completions',
-    key: process.env.OPENROUTER_API_KEY || '',
+    // The second spelling is the one the customChatbot project uses, so its line can be copied as it is.
+    key: process.env.OPENROUTER_API_KEY || process.env.OpenRouter_API_KEY || '',
     model: process.env.OPENROUTER_MODEL || '',
   },
 };

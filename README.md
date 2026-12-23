@@ -4,7 +4,7 @@ Teacher gives homework, the parent signs it at home with face or fingerprint, an
 
 ## Try it
 
-Needs Node.js 22 or newer.
+Needs Node.js 22 or newer (`node -v`; with nvm: `nvm install 22 && nvm use 22`).
 
     npm run setup     # first time only
     npm run demo      # open http://localhost:4000
@@ -28,7 +28,7 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 
 ## School list
 
-`server/src/schools/source.js` is the only place that knows where schools come from. With `PORTAL_MONGODB_URI` set, it reads name, UDISE code, block and district from the DNH ICT portal's database and never writes there. Without it, dummy schools are used. Refresh with **Update school list** on the admin page or `npm run sync-schools --prefix server`.
+`server/src/schools/source.js` is the only place that knows where schools come from. With `PORTAL_MONGODB_URI` set, it reads name, UDISE code, block and district from the DNH ICT portal's database and never writes there. Without it, the 48 school names in `dnh-list.json` (copied from that portal's code) are used. Refresh with **Update school list** on the admin page or `npm run sync-schools --prefix server`.
 
 ## Before real parents use it
 

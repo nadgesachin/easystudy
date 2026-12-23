@@ -3,6 +3,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { TEST_MONGODB } from '../scripts/mongodb-version.js';
 
 process.env.APP_ORIGIN = 'http://localhost:4000';
 const { createApp } = await import('../src/app.js');
@@ -12,7 +13,7 @@ const { seed, DEMO_PASSWORD } = await import('../src/seed.js');
 export const setTime = (iso) => { clock.now = () => new Date(iso); };
 
 export async function startApp() {
-  const mongo = await MongoMemoryServer.create();
+  const mongo = await MongoMemoryServer.create({ binary: { version: TEST_MONGODB } });
   await mongoose.connect(mongo.getUri('test'));
   await seed();
   const app = createApp();

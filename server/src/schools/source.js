@@ -5,10 +5,10 @@ import { HttpError } from '../http.js';
 import { ClassRoom, School } from '../models.js';
 
 /** The school list of the DNH ICT portal. Only ever reads, and only these few fields. */
-async function fromPortal(uri) {
+async function fromPortal(uri, dbName) {
   let connection;
   try {
-    connection = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 15000, autoCreate: false, autoIndex: false }).asPromise();
+    connection = await mongoose.createConnection(uri, { ...(dbName && { dbName }), serverSelectionTimeoutMS: 15000, autoCreate: false, autoIndex: false }).asPromise();
     const rows = await connection.collection('schools')
       .find({ isActive: { $ne: false } }, { projection: { name: 1, udiseCode: 1, block: 1, district: 1 } })
       .toArray();
@@ -25,20 +25,28 @@ async function fromPortal(uri) {
 }
 
 async function fetchSchools() {
-  if (config.portalMongoUri) return { source: 'portal', rows: await fromPortal(config.portalMongoUri) };
-  return { source: 'dummy', rows: JSON.parse(await readFile(new URL('./dummy.json', import.meta.url), 'utf8')) };
+  if (config.portalMongoUri) return { source: 'portal', rows: await fromPortal(config.portalMongoUri, config.portalDbName) };
+  // Government schools with computer labs, copied from the portal's code. Names only: it has no UDISE codes.
+  return { source: 'list', rows: JSON.parse(await readFile(new URL('./dnh-list.json', import.meta.url), 'utf8')) };
 }
 
 /** Add new schools and refresh known ones, matched by code. Real schools are never deleted. */
 export async function syncSchools() {
   const { source, rows } = await fetchSchools();
   if (rows.length) {
+    if (source === 'portal') {
+      // A school already in use from the built-in list becomes the portal's school, so its classes stay with it.
+      const known = new Set(await School.distinct('code'));
+      for (const { code, name } of rows.filter((r) => !known.has(r.code))) {
+        await School.updateOne({ source: 'list', name }, { $set: { code, source } });
+      }
+    }
     await School.bulkWrite(rows.map(({ code, name, block = '', district = '' }) => ({
       updateOne: { filter: { code }, update: { $set: { name, block, district, source } }, upsert: true },
     })));
     if (source === 'portal') {
-      // Once the real list is here, unused dummy schools can go.
-      await School.deleteMany({ source: 'dummy', _id: { $nin: await ClassRoom.distinct('school') } });
+      // Once the portal's list is here, unused schools of the built-in list can go.
+      await School.deleteMany({ source: 'list', _id: { $nin: await ClassRoom.distinct('school') } });
     }
   }
   return { source, count: rows.length };

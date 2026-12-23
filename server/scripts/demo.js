@@ -3,10 +3,12 @@
 import 'dotenv/config';
 import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { generateVAPIDKeys } from 'web-push';
+import { TEST_MONGODB } from './mongodb-version.js';
 
-const mongo = await MongoMemoryServer.create();
+const mongo = await MongoMemoryServer.create({ binary: { version: TEST_MONGODB } });
 process.env.MONGODB_URI = mongo.getUri('easystudy');
 process.env.PORT ||= '4000';
+process.env.HOST ||= '127.0.0.1'; // the demo passwords are public, so only this computer can open it
 process.env.APP_ORIGIN ||= `http://localhost:${process.env.PORT}`;
 
 if (!process.env.VAPID_PUBLIC_KEY) {

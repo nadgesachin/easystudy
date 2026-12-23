@@ -26,6 +26,8 @@ export function str(value, name, { optional = false, max = 500 } = {}) {
   return v;
 }
 
+export const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 export function id(value, name = 'id') {
   if (typeof value !== 'string' || !mongoose.isValidObjectId(value)) throw bad(`${name} is not valid`);
   return value;

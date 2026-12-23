@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Parent, SignOff, Student } from '../models.js';
 import { bad, id, need, notFound, ownClass, str } from '../http.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
+import { chatOn } from '../bot.js';
 import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -119,7 +120,7 @@ classes.post('/parents/:id/invite', async (req, res) => {
 
 classes.delete('/parents/:id/passkeys', async (req, res) => {
   const parent = await ownParent(req, req.params.id);
-  await Parent.updateOne({ _id: parent._id }, { $set: { passkeys: [] } });
+  await Parent.updateOne({ _id: parent._id }, { $set: { passkeys: [], push: [] } });
   res.json({ ok: true });
 });
 
@@ -252,7 +253,7 @@ classes.get('/classes/:id/panel', async (req, res) => {
     lastDueDay(room._id, addDays(day, -1)),
     Homework.findOne({ classroom: room._id, dueOn: { $gt: day, $lte: today() } }).sort('dueOn').lean(),
   ]);
-  res.json({ ...(await panelData(room, day)), previousDay: before, nextDay: after?.dueOn ?? null });
+  res.json({ ...(await panelData(room, day)), previousDay: before, nextDay: after?.dueOn ?? null, chat: chatOn() });
 });
 
 classes.post('/classes/:id/lucky', async (req, res) => {

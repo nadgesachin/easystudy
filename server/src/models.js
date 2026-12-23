@@ -65,10 +65,14 @@ const parent = new Schema({
     transports: [String],
     createdAt: Date,
   }],
+  // Phones that asked for the evening reminder.
+  push: [{ _id: false, endpoint: String, keys: { p256dh: String, auth: String }, lang: { type: String, enum: ['hi', 'en'] } }],
+  remindedOn: String,
 }, { timestamps: true });
 parent.index({ students: 1 });
 parent.index({ 'invite.tokenHash': 1 });
 parent.index({ 'passkeys.credentialId': 1 });
+parent.index({ 'push.endpoint': 1 });
 export const Parent = model('Parent', parent);
 
 export const HomeworkFile = model('HomeworkFile', new Schema({

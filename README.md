@@ -24,7 +24,7 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 2. `npm run seed --prefix server` loads dummy data into an empty database.
 3. `npm run dev:server` and, in a second terminal, `npm run dev:client`. Open http://localhost:5173.
 
-`npm test` runs the server tests.
+`npm test` runs the server and client tests.
 
 ## School list
 
@@ -37,6 +37,23 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 - Do not load the dummy data on the real database: its passwords are public. Create the first admin with `npm run create-admin --prefix server -- you@school.example "Your Name"`.
 - A phone's PIN also passes the scan, so a child who knows it can sign. The lucky check and the teacher's own mark are there for this.
 
+## Evening reminder
+
+Parents turn it on from their homework page. At `REMINDER_TIME` (7:30 PM India time) the server sends one message a day, only to parents who still have homework to sign. The message never names the child.
+
+- It needs HTTPS and the two `VAPID_` keys in `server/.env` (see `.env.example`). The demo makes temporary keys.
+- On iPhone the parent first adds easyStudy to the Home Screen.
+- The server must be running at that time. A free host that goes to sleep will miss it.
+
+## The panel bot
+
+Copy Bhai reads the lists, praises, gives an activity from the teacher's list, runs the lucky check and tells jokes. The teacher can tap, type or speak: "kisne homework nahi kiya", "roll number 5 ko activity do", "lucky check", "chup".
+
+- Commands are in `client/src/bot/commands.js`, what it says is in `lines.js`, voice is in `speech.js`.
+- It uses the voices installed on the panel. Without a Hindi voice it only writes.
+- Free chat works when `OPENROUTER_API_KEY` is set. The class list and the homework results are never sent. Names in the teacher's message are removed when they sound like a name on the class list, which can miss an unusual spelling.
+- Listening uses the browser's own speech service, which may send the sound to the browser maker's servers.
+
 ## Not built yet
 
-Evening reminders, SMS or WhatsApp, photo of the notebook, and the talking bot. The notebook character on the panel (`Notebook` in `client/src/ui.jsx`) is where the bot will go.
+SMS or WhatsApp, and photo of the notebook.

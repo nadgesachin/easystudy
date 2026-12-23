@@ -100,10 +100,10 @@ export function Goal({ goal, t = (_hi, en) => en }) {
   );
 }
 
-/** The class notebook. The talking bot will take this place on the panel later. */
-export function Notebook({ mood = 'happy' }) {
+/** The class notebook. On the panel it is the talking bot. */
+export function Notebook({ mood = 'happy', talking = false }) {
   return (
-    <svg className="notebook" viewBox="0 0 200 220" aria-hidden="true">
+    <svg className={`notebook${talking ? ' talking' : ''}`} viewBox="0 0 200 220" aria-hidden="true">
       <ellipse cx="102" cy="208" rx="66" ry="8" fill="#16205c" opacity=".25" />
       <path d="M36 118c-20 4-26 22-18 38" fill="none" stroke="#16205c" strokeWidth="8" strokeLinecap="round" />
       <path d={mood === 'happy' ? 'M166 118c22-6 28-30 20-48' : 'M166 118c20 4 26 22 18 38'} fill="none" stroke="#16205c" strokeWidth="8" strokeLinecap="round" />
@@ -115,7 +115,7 @@ export function Notebook({ mood = 'happy' }) {
       <path d="M82 48h58M82 59h38" stroke="#b9c4ee" strokeWidth="4" strokeLinecap="round" />
       <circle cx="92" cy="106" r="9" fill="#16205c" /><circle cx="132" cy="106" r="9" fill="#16205c" />
       <circle cx="95" cy="103" r="3" fill="#fff" /><circle cx="135" cy="103" r="3" fill="#fff" />
-      <path d={mood === 'happy' ? 'M92 130q20 26 40 0z' : 'M98 138q14-9 28 0'} fill={mood === 'happy' ? '#c4343a' : 'none'} stroke="#16205c" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
+      <path className="mouth" d={mood === 'happy' ? 'M92 130q20 26 40 0z' : 'M98 138q14-9 28 0'} fill={mood === 'happy' ? '#c4343a' : 'none'} stroke="#16205c" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

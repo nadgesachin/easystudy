@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { ANSWERS, Homework, HomeworkFile, Parent, REASONS, SignOff, Student } from '../models.js';
-import { bad, HttpError, id, need, notFound, ownClass, startSession } from '../http.js';
+import { bad, HttpError, id, isObject, need, notFound, ownClass, startSession, str } from '../http.js';
+import { config } from '../config.js';
 import { addDays, closesAt, isDay, isOpen, today } from '../dates.js';
 import { className, statusOf } from '../status.js';
 import { authenticationOptions, registrationOptions, verifyAuthentication, verifyRegistration } from '../passkeys.js';
+import { isPushAddress, notify, reminderOn } from '../reminder.js';
 import { hashToken } from './classes.js';
 
 export const parents = Router();
@@ -150,6 +152,33 @@ parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
     },
   })));
   res.json({ signedAt });
+});
+
+/* Evening reminder */
+
+const MAX_PHONES = 5;
+
+parents.get('/parent/reminder', need('parent'), (req, res) => {
+  res.json({ key: reminderOn() ? config.push.publicKey : null, time: config.reminderTime, phones: req.parent.push.map((p) => p.endpoint) });
+});
+
+parents.post('/parent/reminder', need('parent'), async (req, res) => {
+  if (!reminderOn()) throw new HttpError(503, 'reminder_off', 'Reminders are not set up yet');
+  const { endpoint, keys, lang } = req.body;
+  if (typeof endpoint !== 'string' || endpoint.length > 1000 || !isPushAddress(endpoint) || !isObject(keys)) throw bad('This phone cannot get reminders');
+  const phone = {
+    endpoint, lang: lang === 'en' ? 'en' : 'hi',
+    keys: { p256dh: str(keys.p256dh, 'Key', { max: 200 }), auth: str(keys.auth, 'Key', { max: 100 }) },
+  };
+  // One phone reminds one parent, even if someone else used it before.
+  await Parent.updateMany({ 'push.endpoint': endpoint }, { $pull: { push: { endpoint } } });
+  await Parent.updateOne({ _id: req.parent._id }, { $push: { push: { $each: [phone], $slice: -MAX_PHONES } } });
+  res.json({ sent: await notify(req.parent._id, phone, 'started') });
+});
+
+parents.delete('/parent/reminder', need('parent'), async (req, res) => {
+  await Parent.updateOne({ _id: req.parent._id }, { $pull: { push: { endpoint: str(req.body.endpoint, 'Phone', { max: 1000 }) } } });
+  res.json({ ok: true });
 });
 
 /* Homework attachments, for parents of that class and its teacher */

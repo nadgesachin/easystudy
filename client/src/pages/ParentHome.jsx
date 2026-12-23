@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { api } from '../api.js';
 import { dayName, errorText, LangButton, timeText, useLang } from '../lang.jsx';
+import { canSpeak, hush, say } from '../bot/speech.js';
+import { forgetPhone, Reminder } from '../Reminder.jsx';
 import { ErrorNote, Loading, Notebook, REASONS, useAction, useLoad } from '../ui.jsx';
 
 const ANSWERS = [
@@ -10,15 +12,7 @@ const ANSWERS = [
   ['not_done', 'नहीं किया', 'Not done'],
 ];
 
-const canSpeak = 'speechSynthesis' in window;
-function speak(item) {
-  const text = `${item.subject}. ${item.title}. ${item.details}`;
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = /[\u0900-\u097f]/.test(item.title) ? 'hi-IN' : 'en-IN';
-  utterance.rate = 0.9;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
-}
+const readOut = (item) => say(`${item.subject}. ${item.title}. ${item.details}`, { rate: 0.9 });
 
 export function ParentHome() {
   const { data, error, reload } = useLoad('/parent/home');
@@ -27,7 +21,7 @@ export function ParentHome() {
   if (error?.status === 401) return <ParentSignIn onDone={reload} />;
   if (!data) return <Loading error={error} />;
   const child = data.children.find((c) => c.id === childId) ?? data.children[0];
-  const signOut = async () => { await api.post('/auth/logout', { kind: 'parent' }); reload(); };
+  const signOut = async () => { await forgetPhone(); await api.post('/auth/logout', { kind: 'parent' }); reload(); };
   return (
     <div className="diary">
       <header className="cover-top"><b>easyStudy</b><div className="row"><LangButton /><button type="button" className="btn ghost-light" onClick={signOut}>{t('बाहर निकलें', 'Sign out')}</button></div></header>
@@ -71,6 +65,7 @@ function Child({ child, reload }) {
       <div className="label name-label"><h1>{child.name}</h1><p>{t('कक्षा', 'Class')} {child.className}, {child.school}</p></div>
       {!child.days.length && <section className="sheet"><h2>{t('आज कोई होमवर्क नहीं है', 'No homework today')}</h2><p>{t('टीचर के होमवर्क देते ही यहाँ दिखेगा।', 'It will show here as soon as the teacher gives it.')}</p></section>}
       {child.days.map((day) => <Day key={day.dueOn} childId={child.id} day={day} reload={reload} />)}
+      <Reminder />
       {child.pending.length > 0 && (
         <section className="sheet">
           <h2>{t('पुराना बाकी काम', 'Older unfinished work')}</h2>
@@ -88,7 +83,7 @@ function Day({ childId, day, reload }) {
   const signed = useMemo(() => Object.fromEntries(day.items.map((i) => [i.id, { answer: i.answer, reason: i.reason }])), [day]);
   const [answers, setAnswers] = useState(signed);
   useEffect(() => { setAnswers((now) => ({ ...signed, ...Object.fromEntries(Object.entries(now).filter(([k, v]) => k in signed && v.answer)) })); }, [signed]);
-  useEffect(() => () => { if (canSpeak) window.speechSynthesis.cancel(); }, []);
+  useEffect(() => hush, []);
 
   const set = (id, value) => setAnswers((now) => ({ ...now, [id]: { ...now[id], ...value } }));
   const complete = day.items.every((i) => answers[i.id]?.answer && (answers[i.id].answer !== 'not_done' || answers[i.id].reason));
@@ -113,7 +108,7 @@ function Day({ childId, day, reload }) {
           <article key={item.id}>
             <div className="row between">
               <h3>{item.subject}</h3>
-              {canSpeak && <button type="button" className="btn quiet" onClick={() => speak(item)}>{t('सुनो', 'Listen')}</button>}
+              {canSpeak && <button type="button" className="btn quiet" onClick={() => readOut(item)}>{t('सुनो', 'Listen')}</button>}
             </div>
             <p className="work">{item.title}</p>
             {item.details && <p className="details">{item.details}</p>}

@@ -5,7 +5,11 @@ const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 export const clock = { now: () => new Date() };
 
-export const today = () => new Date(clock.now().getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+const ist = () => new Date(clock.now().getTime() + IST_OFFSET_MS).toISOString();
+
+export const today = () => ist().slice(0, 10);
+
+export const istTime = () => ist().slice(11, 16); // HH:MM
 
 export function addDays(day, n) {
   const d = new Date(`${day}T00:00:00Z`);

@@ -1,0 +1,92 @@
+import { sendNotification } from 'web-push';
+import { config } from './config.js';
+import { Homework, Parent, SignOff, Student } from './models.js';
+import { isOpen, istTime, today } from './dates.js';
+import { statusOf } from './status.js';
+
+export const reminderOn = () => Boolean(config.push.publicKey && config.push.privateKey);
+
+// Phones give us the address to send to, so only the browsers' own push services are accepted.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.notify\.windows\.com$/];
+export function isPushAddress(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && PUSH_HOSTS.some((host) => host.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
+const clockTime = (time) => { const [h, m] = time.split(':'); return `${h % 12 || 12}:${m}`; };
+
+// Messages can appear on a locked phone, so they never carry the child's name.
+const MESSAGES = {
+  reminder: {
+    hi: { title: 'होमवर्क साइन करना बाकी है', body: `बच्चे की कॉपी देखकर साइन कर दीजिए। समय सुबह ${clockTime(config.cutoff)} बजे तक है।` },
+    en: { title: 'Homework is waiting for your sign', body: `Check the notebook and sign. You have until ${clockTime(config.cutoff)} in the morning.` },
+  },
+  started: {
+    hi: { title: 'रिमाइंडर चालू हो गया', body: `साइन करना बाकी होगा तो शाम ${clockTime(config.reminderTime)} बजे याद दिलाएँगे।` },
+    en: { title: 'Reminder is on', body: `We will remind you at ${clockTime(config.reminderTime)} in the evening, only if homework is not signed.` },
+  },
+};
+
+// Replaced in tests, so they never contact a real push service.
+export const transport = { send: (...args) => sendNotification(...args) };
+
+/** Sends to one phone. Returns false if the phone no longer accepts messages. */
+export async function notify(parentId, phone, kind) {
+  try {
+    await transport.send(
+      { endpoint: phone.endpoint, keys: { p256dh: phone.keys.p256dh, auth: phone.keys.auth } },
+      JSON.stringify(MESSAGES[kind][phone.lang === 'en' ? 'en' : 'hi']),
+      { vapidDetails: config.push, TTL: 3 * 3600, urgency: 'high', timeout: 10000 },
+    );
+    return true;
+  } catch (err) {
+    if (err.statusCode === 404 || err.statusCode === 410) {
+      await Parent.updateOne({ _id: parentId }, { $pull: { push: { endpoint: phone.endpoint } } });
+    } else {
+      console.error('Reminder not sent:', err.statusCode ?? err.code ?? err.name);
+    }
+    return false;
+  }
+}
+
+/** Reminds each parent at most once a day, and only if some open homework is not signed. */
+export async function sendReminders() {
+  const now = istTime();
+  if (!reminderOn() || now < config.reminderTime || now >= config.reminderEnd) return 0;
+  const day = today();
+  const parents = await Parent.find({ 'push.0': { $exists: true }, remindedOn: { $ne: day } }).lean();
+  if (!parents.length) return 0;
+
+  const students = await Student.find({ _id: { $in: parents.flatMap((p) => p.students) } }).lean();
+  const homework = (await Homework.find({ classroom: { $in: students.map((s) => s.classroom) }, dueOn: { $gte: day } }).lean())
+    .filter((h) => isOpen(h.dueOn));
+  const signOffs = await SignOff.find({ homework: { $in: homework.map((h) => h._id) }, student: { $in: students.map((s) => s._id) } }).lean();
+  const byKey = new Map(signOffs.map((s) => [`${s.homework}:${s.student}`, s]));
+  const waiting = new Set(students
+    .filter((s) => homework.some((h) => h.classroom.equals(s.classroom) && statusOf(byKey.get(`${h._id}:${s._id}`)) === 'unsigned'))
+    .map((s) => String(s._id)));
+
+  let sent = 0;
+  for (const parent of parents.filter((p) => p.students.some((s) => waiting.has(String(s))))) {
+    // Claim the parent first, so two servers running together cannot both send.
+    const claim = await Parent.updateOne({ _id: parent._id, remindedOn: { $ne: day } }, { $set: { remindedOn: day } });
+    if (!claim.modifiedCount) continue;
+    const results = await Promise.all(parent.push.map((phone) => notify(parent._id, phone, 'reminder')));
+    if (results.some(Boolean)) sent += 1;
+  }
+  return sent;
+}
+
+export function startReminders() {
+  if (!reminderOn()) return console.log('Evening reminder is off: VAPID keys are not set');
+  let running = false;
+  setInterval(async () => {
+    if (running) return;
+    running = true;
+    try { await sendReminders(); } catch (err) { console.error('Reminder round failed:', err.name); } finally { running = false; }
+  }, 60000).unref();
+}

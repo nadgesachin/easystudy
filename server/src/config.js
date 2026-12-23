@@ -21,4 +21,18 @@ export const config = {
   // Sign-off for a day closes at this time (India time) on the due date.
   cutoff: process.env.SIGNOFF_CUTOFF || '08:00',
   inviteDays: 7,
+  // Parents who have not signed get one message a day in this window (India time).
+  reminderTime: process.env.REMINDER_TIME || '19:30',
+  reminderEnd: '22:00',
+  push: {
+    subject: process.env.VAPID_SUBJECT || origin,
+    publicKey: process.env.VAPID_PUBLIC_KEY || '',
+    privateKey: process.env.VAPID_PRIVATE_KEY || '',
+  },
+  // Free chat with the panel bot. Without a key only the built-in commands work.
+  openRouter: {
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    key: process.env.OPENROUTER_API_KEY || '',
+    model: process.env.OPENROUTER_MODEL || '',
+  },
 };

@@ -103,3 +103,15 @@ dialog > * + * { margin-top: 14px; } dialog > header { display: flex; justify-co
   .split > aside { order: -1; }
   .cover-main .notebook { width: 130px; }
 }
+
+/* The bot */
+.dock { position: sticky; bottom: 0; display: grid; gap: 12px; margin-top: auto; padding: 14px 0; background: var(--cover); } .dock .btn.big { min-height: 2.6em; } .panel .bubble { width: 100%; }
+.ask { display: flex; flex-wrap: wrap; gap: 12px; } .ask input { flex: 1 1 260px; width: auto; min-height: 2.6em; font-size: 1.1em; } .ask small { flex-basis: 100%; }
+.light-note { color: #dfe5ff; text-align: center; } .ask .light-note { text-align: left; }
+.panel .btn.danger { border-color: #fff; }
+.reminder { display: grid; justify-items: start; gap: 10px; }
+.mouth { transform-box: fill-box; transform-origin: 50% 0; }
+.talking { animation: sway 1.1s ease-in-out infinite; transform-origin: 50% 95%; } .talking .mouth { animation: talk .32s ease-in-out infinite alternate; }
+@keyframes talk { from { transform: scaleY(.35); } to { transform: scaleY(1.1); } }
+@keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .talking, .talking .mouth { animation: none; } }

@@ -10,6 +10,7 @@ import { auth } from './routes/auth.js';
 import { admin } from './routes/admin.js';
 import { classes } from './routes/classes.js';
 import { parents } from './routes/parents.js';
+import { bot } from './routes/bot.js';
 
 export function createApp() {
   const app = express();
@@ -30,6 +31,7 @@ export function createApp() {
   api.use('/admin', admin);
   // Parents first: these routes check access one by one, the teacher router checks at its door.
   api.use(parents);
+  api.use(bot);
   api.use(classes);
   api.use((_req, _res, next) => next(new HttpError(404, 'not_found', 'Not found')));
   app.use('/api', api);
@@ -50,7 +52,7 @@ export function createApp() {
     } else if (err.name === 'MulterError') {
       [status, code, message] = [400, 'file_size', 'The file must be smaller than 5 MB'];
     }
-    if (!status || status >= 500) {
+    if (!(err instanceof HttpError) && (!status || status >= 500)) {
       console.error(err);
       [status, code, message] = [500, 'server', 'Something went wrong. Please try again.'];
     }

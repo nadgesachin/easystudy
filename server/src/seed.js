@@ -37,7 +37,8 @@ export async function seed() {
   const all = [Challenge, ClassRoom, Homework, HomeworkFile, LuckyCheck, Parent, School, SignOff, Student, User];
   await Promise.all(all.map((m) => m.deleteMany({})));
   await Promise.all(all.map((m) => m.init()));
-  await syncSchools();
+  // The dummy data needs schools even when the portal cannot be reached.
+  await syncSchools().catch(() => syncSchools({ builtIn: true }));
   const [school, other] = await School.find().sort('code');
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
   const [, teacher, otherTeacher] = await User.create([

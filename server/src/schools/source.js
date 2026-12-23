@@ -24,15 +24,15 @@ async function fromPortal(uri, dbName) {
   }
 }
 
-async function fetchSchools() {
-  if (config.portalMongoUri) return { source: 'portal', rows: await fromPortal(config.portalMongoUri, config.portalDbName) };
+async function fetchSchools(builtIn) {
+  if (!builtIn && config.portalMongoUri) return { source: 'portal', rows: await fromPortal(config.portalMongoUri, config.portalDbName) };
   // Government schools with computer labs, copied from the portal's code. Names only: it has no UDISE codes.
   return { source: 'list', rows: JSON.parse(await readFile(new URL('./dnh-list.json', import.meta.url), 'utf8')) };
 }
 
 /** Add new schools and refresh known ones, matched by code. Real schools are never deleted. */
-export async function syncSchools() {
-  const { source, rows } = await fetchSchools();
+export async function syncSchools({ builtIn = false } = {}) {
+  const { source, rows } = await fetchSchools(builtIn);
   if (rows.length) {
     if (source === 'portal') {
       // A school already in use from the built-in list becomes the portal's school, so its classes stay with it.

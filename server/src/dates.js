@@ -1,0 +1,35 @@
+import { config } from './config.js';
+
+// School days are plain YYYY-MM-DD strings in India time (UTC+05:30, no daylight saving).
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+export const clock = { now: () => new Date() };
+
+export const today = () => new Date(clock.now().getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
+export function addDays(day, n) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+const weekday = (day) => new Date(`${day}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+
+export const isSunday = (day) => weekday(day) === 0;
+
+export function nextSchoolDay(day) {
+  const next = addDays(day, 1);
+  return isSunday(next) ? addDays(next, 1) : next;
+}
+
+export const weekStart = (day) => addDays(day, -((weekday(day) + 6) % 7)); // Monday
+
+export const closesAt = (dueOn) => new Date(`${dueOn}T${config.cutoff}:00+05:30`);
+
+export const isOpen = (dueOn) => clock.now() < closesAt(dueOn);
+
+export const isDay = (v) =>
+  typeof v === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;

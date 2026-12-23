@@ -1,0 +1,121 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from './api.js';
+
+/** Load data for a page. `reload` refreshes it without clearing the screen. */
+export function useLoad(path) {
+  const [state, setState] = useState({ data: null, error: null });
+  const latest = useRef(path);
+  latest.current = path;
+  const reload = useCallback(async () => {
+    try {
+      const data = await api.get(path);
+      if (latest.current === path) setState({ data, error: null });
+    } catch (error) {
+      if (latest.current === path) setState((s) => ({ ...s, error }));
+    }
+  }, [path]);
+  useEffect(() => { reload(); }, [reload]);
+  return { ...state, reload };
+}
+
+export function Loading({ error, signIn }) {
+  if (error?.status === 401 && signIn) return <main className="center"><p>Please sign in.</p><Link className="btn primary" to={signIn}>Sign in</Link></main>;
+  return <main className="center"><p role={error ? 'alert' : 'status'}>{error ? error.message : 'Loading…'}</p></main>;
+}
+
+/** Runs one action at a time and keeps its error message. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const run = async (action) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try { await action(); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return { busy, error, run };
+}
+
+export const ErrorNote = ({ children }) => (children ? <p className="error" role="alert">{children}</p> : null);
+
+export function Field({ label, children, hint }) {
+  return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+}
+
+export function Dialog({ title, onClose, children, wide }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  return (
+    <dialog ref={ref} className={wide ? 'wide' : ''} onClose={onClose} aria-label={title}>
+      <header><h2>{title}</h2><button type="button" className="btn quiet" onClick={() => ref.current.close()} aria-label="Close">✕</button></header>
+      {children}
+    </dialog>
+  );
+}
+
+export function StaffPage({ title, back, actions, children }) {
+  const signOut = async () => {
+    await api.post('/auth/logout', { kind: 'staff' });
+    window.location.assign('/staff');
+  };
+  return (
+    <>
+      <header className="topbar">
+        <Link to={back ?? '/staff'} className="brand">{back ? '← ' : ''}<b>easyStudy</b></Link>
+        <button type="button" className="btn ghost-light" onClick={signOut}>Sign out</button>
+      </header>
+      <main className="page">
+        <div className="page-head"><h1>{title}</h1><div className="row">{actions}</div></div>
+        {children}
+      </main>
+    </>
+  );
+}
+
+export const STATUS = {
+  done: ['किया', 'Done'],
+  not_done: ['नहीं किया', 'Not done'],
+  unsigned: ['साइन नहीं हुआ', 'Not signed'],
+  excused: ['छूट', 'Excused'],
+};
+export const StatusTag = ({ status, t = (_hi, en) => en }) => <span className={`tag ${status}`}>{t(...STATUS[status])}</span>;
+
+export const REASONS = {
+  not_understood: ['समझ नहीं आया', 'Did not understand'],
+  ill: ['बीमार था / थी', 'Was ill'],
+  away: ['घर से बाहर थे', 'Family was away'],
+  other: ['कोई और कारण', 'Another reason'],
+};
+
+export function Goal({ goal, t = (_hi, en) => en }) {
+  return (
+    <div className="goal">
+      <div className="goal-line"><strong>{t('इस हफ़्ते का लक्ष्य', 'This week’s goal')}</strong><b>{goal.percent}% / {goal.target}%</b></div>
+      <div className="meter" role="img" aria-label={`${goal.percent}% of homework done, goal ${goal.target}%`}>
+        <i style={{ width: `${goal.percent}%` }} /><em style={{ left: `${goal.target}%` }} />
+      </div>
+      <p>{goal.reached ? t('लक्ष्य पूरा! इनाम:', 'Goal reached! Reward:') : t('इनाम:', 'Reward:')} {goal.reward}</p>
+    </div>
+  );
+}
+
+/** The class notebook. The talking bot will take this place on the panel later. */
+export function Notebook({ mood = 'happy' }) {
+  return (
+    <svg className="notebook" viewBox="0 0 200 220" aria-hidden="true">
+      <ellipse cx="102" cy="208" rx="66" ry="8" fill="#16205c" opacity=".25" />
+      <path d="M36 118c-20 4-26 22-18 38" fill="none" stroke="#16205c" strokeWidth="8" strokeLinecap="round" />
+      <path d={mood === 'happy' ? 'M166 118c22-6 28-30 20-48' : 'M166 118c20 4 26 22 18 38'} fill="none" stroke="#16205c" strokeWidth="8" strokeLinecap="round" />
+      <path d="M78 186v18M124 186v18" stroke="#16205c" strokeWidth="9" strokeLinecap="round" />
+      <rect x="44" y="26" width="126" height="164" rx="12" fill="#e9edff" />
+      <rect x="36" y="20" width="126" height="164" rx="12" fill="#ffcf33" />
+      <path d="M48 20h12v164H48a12 12 0 0 1-12-12V32a12 12 0 0 1 12-12z" fill="#e8ae10" />
+      <rect x="74" y="36" width="74" height="34" rx="5" fill="#fff" />
+      <path d="M82 48h58M82 59h38" stroke="#b9c4ee" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="92" cy="106" r="9" fill="#16205c" /><circle cx="132" cy="106" r="9" fill="#16205c" />
+      <circle cx="95" cy="103" r="3" fill="#fff" /><circle cx="135" cy="103" r="3" fill="#fff" />
+      <path d={mood === 'happy' ? 'M92 130q20 26 40 0z' : 'M98 138q14-9 28 0'} fill={mood === 'happy' ? '#c4343a' : 'none'} stroke="#16205c" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}

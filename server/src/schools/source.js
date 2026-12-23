@@ -1,0 +1,45 @@
+import { readFile } from 'node:fs/promises';
+import mongoose from 'mongoose';
+import { config } from '../config.js';
+import { HttpError } from '../http.js';
+import { ClassRoom, School } from '../models.js';
+
+/** The school list of the DNH ICT portal. Only ever reads, and only these few fields. */
+async function fromPortal(uri) {
+  let connection;
+  try {
+    connection = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 15000, autoCreate: false, autoIndex: false }).asPromise();
+    const rows = await connection.collection('schools')
+      .find({ isActive: { $ne: false } }, { projection: { name: 1, udiseCode: 1, block: 1, district: 1 } })
+      .toArray();
+    return rows
+      .filter((r) => typeof r.name === 'string' && r.name.trim())
+      .map((r) => ({ code: r.udiseCode || `portal-${r._id}`, name: r.name.trim(), block: r.block ?? '', district: r.district ?? '' }));
+  } catch (error) {
+    // The full error can contain the database address, so only its type is logged.
+    console.error('School portal could not be read:', error.name, error.code ?? '');
+    throw new HttpError(502, 'portal_unreachable', 'The school portal could not be read. The current list is unchanged.');
+  } finally {
+    await connection?.close();
+  }
+}
+
+async function fetchSchools() {
+  if (config.portalMongoUri) return { source: 'portal', rows: await fromPortal(config.portalMongoUri) };
+  return { source: 'dummy', rows: JSON.parse(await readFile(new URL('./dummy.json', import.meta.url), 'utf8')) };
+}
+
+/** Add new schools and refresh known ones, matched by code. Real schools are never deleted. */
+export async function syncSchools() {
+  const { source, rows } = await fetchSchools();
+  if (rows.length) {
+    await School.bulkWrite(rows.map(({ code, name, block = '', district = '' }) => ({
+      updateOne: { filter: { code }, update: { $set: { name, block, district, source } }, upsert: true },
+    })));
+    if (source === 'portal') {
+      // Once the real list is here, unused dummy schools can go.
+      await School.deleteMany({ source: 'dummy', _id: { $nin: await ClassRoom.distinct('school') } });
+    }
+  }
+  return { source, count: rows.length };
+}

@@ -1,0 +1,171 @@
+import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { ANSWERS, Homework, HomeworkFile, Parent, REASONS, SignOff, Student } from '../models.js';
+import { bad, HttpError, id, need, notFound, ownClass, startSession } from '../http.js';
+import { addDays, closesAt, isDay, isOpen, today } from '../dates.js';
+import { className, statusOf } from '../status.js';
+import { authenticationOptions, registrationOptions, verifyAuthentication, verifyRegistration } from '../passkeys.js';
+import { hashToken } from './classes.js';
+
+export const parents = Router();
+const PARENT_DAYS = 60;
+const PENDING_DAYS = 30;
+
+const signIn = (res, parent, credentialId) =>
+  startSession(res, 'parent', { sub: parent.id, cid: credentialId }, PARENT_DAYS);
+
+/* Registration, from the QR code the teacher shows */
+
+const invited = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+
+async function findInvite(token) {
+  const parent = await Parent.findOne({
+    'invite.tokenHash': hashToken(String(token)), 'invite.expiresAt': { $gt: new Date() },
+  });
+  if (!parent) throw new HttpError(404, 'invite_invalid', 'This QR code has expired or was already used');
+  return parent;
+}
+
+const childrenOf = (parent) => Student.find({ _id: { $in: parent.students } })
+  .populate({ path: 'classroom', populate: { path: 'school', select: 'name' } });
+
+parents.get('/invite/:token', invited, async (req, res) => {
+  const parent = await findInvite(req.params.token);
+  const children = await childrenOf(parent);
+  res.json({
+    name: parent.name, relation: parent.relation, signedInAs: req.parent?.name ?? null,
+    children: children.map((c) => ({ name: c.name, className: className(c.classroom), school: c.classroom.school.name })),
+  });
+});
+
+parents.post('/invite/:token/options', invited, async (req, res) => {
+  if (req.body.consent !== true) throw bad('Consent is needed to register', 'consent');
+  res.json(await registrationOptions(await findInvite(req.params.token)));
+});
+
+parents.post('/invite/:token/verify', invited, async (req, res) => {
+  const parent = await findInvite(req.params.token);
+  const passkey = await verifyRegistration(parent, req.body);
+  // Matching on the token again means two people cannot use the same QR code.
+  const saved = await Parent.updateOne(
+    { _id: parent._id, 'invite.tokenHash': parent.invite.tokenHash },
+    { $push: { passkeys: passkey }, $set: { consentAt: new Date() }, $unset: { invite: 1 } },
+  );
+  if (!saved.modifiedCount) throw new HttpError(404, 'invite_invalid', 'This QR code was already used');
+  signIn(res, parent, passkey.credentialId);
+  res.json({ ok: true });
+});
+
+/** A signed-in parent scanning a second child's QR code gets both children in one place. */
+parents.post('/invite/:token/claim', invited, need('parent'), async (req, res) => {
+  const invite = await findInvite(req.params.token);
+  if (invite._id.equals(req.parent._id)) throw bad('This child is already added');
+  const taken = await Parent.findOneAndDelete({ _id: invite._id, 'invite.tokenHash': invite.invite.tokenHash });
+  if (!taken) throw new HttpError(404, 'invite_invalid', 'This QR code was already used');
+  await Parent.updateOne({ _id: req.parent._id }, { $addToSet: { students: { $each: taken.students } } });
+  res.json({ ok: true });
+});
+
+/* Sign in */
+
+parents.post('/parent/login/options', async (_req, res) => res.json(await authenticationOptions('login')));
+
+parents.post('/parent/login/verify', async (req, res) => {
+  const { parent, credentialId } = await verifyAuthentication('login', req.body);
+  signIn(res, parent, credentialId);
+  res.json({ ok: true });
+});
+
+/* Homework and sign-off */
+
+parents.get('/parent/home', need('parent'), async (req, res) => {
+  const children = await childrenOf(req.parent);
+  const now = today();
+  const homework = await Homework.find({
+    classroom: { $in: children.map((c) => c.classroom._id) }, dueOn: { $gte: addDays(now, -PENDING_DAYS) },
+  }).sort('dueOn createdAt').lean();
+  const signOffs = await SignOff.find({
+    homework: { $in: homework.map((h) => h._id) }, student: { $in: children.map((c) => c._id) },
+  }).lean();
+
+  res.json({
+    name: req.parent.name,
+    children: children.map((child) => {
+      const days = {};
+      const pending = [];
+      for (const h of homework.filter((x) => x.classroom.equals(child.classroom._id))) {
+        const so = signOffs.find((s) => s.homework.equals(h._id) && s.student.equals(child._id));
+        const status = statusOf(so);
+        const item = { id: h._id, subject: h.subject, title: h.title, details: h.details, file: h.file ?? null, dueOn: h.dueOn, status };
+        if (isOpen(h.dueOn)) {
+          days[h.dueOn] ??= { dueOn: h.dueOn, closesAt: closesAt(h.dueOn), items: [] };
+          days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, signedAt: so?.signedAt ?? null });
+        } else if (status === 'not_done' || status === 'unsigned') {
+          pending.push(item);
+        }
+      }
+      return {
+        id: child.id, name: child.name, className: className(child.classroom), school: child.classroom.school.name,
+        days: Object.values(days), pending: pending.reverse(),
+      };
+    }),
+  });
+});
+
+parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
+  const { dueOn, answers } = req.body;
+  const studentId = id(req.body.studentId, 'student');
+  if (!req.parent.students.some((s) => s.equals(studentId))) throw notFound('Student not found');
+  if (!isDay(dueOn)) throw bad('Day is not valid');
+  if (!isOpen(dueOn)) throw new HttpError(409, 'closed', 'Sign-off for this day has closed');
+  const student = await Student.findById(studentId);
+  const homework = await Homework.find({ classroom: student.classroom, dueOn });
+  if (!homework.length) throw notFound('No homework for this day');
+
+  // One scan signs the whole day, so every subject needs an answer.
+  const given = new Map((Array.isArray(answers) ? answers : []).map((a) => [String(a?.homeworkId), a]));
+  const signed = homework.map((h) => {
+    const a = given.get(h.id);
+    if (!ANSWERS.includes(a?.answer)) throw bad('Answer every subject before signing', 'incomplete');
+    if (a.answer === 'not_done' && !REASONS.includes(a.reason)) throw bad('Choose a reason', 'incomplete');
+    return { homeworkId: h.id, answer: a.answer, reason: a.answer === 'not_done' ? a.reason : null };
+  });
+  res.json(await authenticationOptions('signoff', {
+    parent: req.parent, payload: { studentId, dueOn, answers: signed },
+  }));
+});
+
+parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
+  const { payload, credentialId } = await verifyAuthentication('signoff', req.body, req.parent._id);
+  if (!isOpen(payload.dueOn)) throw new HttpError(409, 'closed', 'Sign-off for this day has closed');
+  const signedAt = new Date();
+  await SignOff.bulkWrite(payload.answers.map(({ homeworkId, answer, reason }) => ({
+    updateOne: {
+      filter: { homework: homeworkId, student: payload.studentId },
+      update: {
+        $set: { answer, via: 'passkey', parent: req.parent._id, credentialId, signedAt, ...(reason && { reason }) },
+        ...(!reason && { $unset: { reason: 1 } }),
+      },
+      upsert: true,
+    },
+  })));
+  res.json({ signedAt });
+});
+
+/* Homework attachments, for parents of that class and its teacher */
+
+parents.get('/files/:id', need('parent', 'teacher', 'admin'), async (req, res) => {
+  const file = await HomeworkFile.findById(id(req.params.id));
+  if (!file) throw notFound('File not found');
+  const isParent = req.parent && await Student.exists({ _id: { $in: req.parent.students }, classroom: file.classroom });
+  if (!isParent) {
+    if (!req.user) throw notFound('File not found');
+    await ownClass(req, file.classroom);
+  }
+  res.set({
+    'Content-Type': file.mime,
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    'Cache-Control': 'private, max-age=3600',
+  });
+  res.send(file.data);
+});

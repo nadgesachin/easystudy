@@ -1,0 +1,60 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { config } from './config.js';
+import { HttpError, loadSession } from './http.js';
+import { auth } from './routes/auth.js';
+import { admin } from './routes/admin.js';
+import { classes } from './routes/classes.js';
+import { parents } from './routes/parents.js';
+
+export function createApp() {
+  const app = express();
+  if (config.production) app.set('trust proxy', 1);
+  app.use(helmet({
+    contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:'], 'upgrade-insecure-requests': config.production ? [] : null } },
+  }));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  const api = express.Router();
+  api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  api.use('/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false }));
+  api.use((req, _res, next) => { req.body ??= {}; next(); });
+  api.use(loadSession);
+  api.get('/health', (_req, res) => res.json({ ok: true }));
+  api.use('/auth', auth);
+  api.use('/admin', admin);
+  // Parents first: these routes check access one by one, the teacher router checks at its door.
+  api.use(parents);
+  api.use(classes);
+  api.use((_req, _res, next) => next(new HttpError(404, 'not_found', 'Not found')));
+  app.use('/api', api);
+
+  // After "npm run build", one server gives both the app and the API.
+  const dist = fileURLToPath(new URL('../../client/dist', import.meta.url));
+  if (existsSync(dist)) {
+    app.use(express.static(dist));
+    app.get('/{*path}', (_req, res) => res.sendFile('index.html', { root: dist }));
+  }
+
+  app.use((err, _req, res, _next) => {
+    let { status, code, message } = err;
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      [status, code, message] = [400, 'invalid', Object.values(err.errors ?? {})[0]?.message ?? 'Some details are not valid'];
+    } else if (err.code === 11000) {
+      [status, code, message] = [409, 'duplicate', 'This already exists'];
+    } else if (err.name === 'MulterError') {
+      [status, code, message] = [400, 'file_size', 'The file must be smaller than 5 MB'];
+    }
+    if (!status || status >= 500) {
+      console.error(err);
+      [status, code, message] = [500, 'server', 'Something went wrong. Please try again.'];
+    }
+    res.status(status).json({ code, message });
+  });
+  return app;
+}

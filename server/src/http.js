@@ -1,0 +1,83 @@
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { config } from './config.js';
+import { ClassRoom, Parent, User } from './models.js';
+
+export class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+export const bad = (message, code = 'invalid') => new HttpError(400, code, message);
+export const notFound = (what = 'Not found') => new HttpError(404, 'not_found', what);
+
+/** Accept only plain strings, so a JSON object can never reach a database query. */
+export function str(value, name, { optional = false, max = 500 } = {}) {
+  if (value === undefined || value === null || value === '') {
+    if (optional) return '';
+    throw bad(`${name} is required`);
+  }
+  if (typeof value !== 'string') throw bad(`${name} must be text`);
+  const v = value.trim();
+  if (!v && !optional) throw bad(`${name} is required`);
+  if (v.length > max) throw bad(`${name} is too long`);
+  return v;
+}
+
+export function id(value, name = 'id') {
+  if (typeof value !== 'string' || !mongoose.isValidObjectId(value)) throw bad(`${name} is not valid`);
+  return value;
+}
+
+// Staff and parents have separate cookies, so signing in as one never signs the other out.
+const COOKIES = { staff: 'es_staff', parent: 'es_parent' };
+
+export function startSession(res, kind, claims, days) {
+  const token = jwt.sign(claims, config.jwtSecret, { expiresIn: `${days}d`, audience: kind });
+  res.cookie(COOKIES[kind], token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: config.production,
+    maxAge: days * 86400000,
+  });
+}
+export const endSession = (res, kind) => res.clearCookie(COOKIES[kind]);
+
+function claimsFrom(req, kind) {
+  try {
+    return jwt.verify(req.cookies?.[COOKIES[kind]] ?? '', config.jwtSecret, { algorithms: ['HS256'], audience: kind });
+  } catch {
+    return null;
+  }
+}
+
+/** Attach the signed-in people, if any. Looks them up each time so removals apply at once. */
+export async function loadSession(req, _res, next) {
+  const staff = claimsFrom(req, 'staff');
+  const parent = claimsFrom(req, 'parent');
+  if (staff) req.user = await User.findById(staff.sub);
+  // A phone the teacher has removed loses access even if its cookie is still valid.
+  if (parent) req.parent = await Parent.findOne({ _id: parent.sub, 'passkeys.credentialId': parent.cid });
+  next();
+}
+
+export function need(...roles) {
+  return (req, _res, next) => {
+    const have = [req.user?.role, req.parent && 'parent'].filter(Boolean);
+    if (roles.some((r) => have.includes(r))) return next();
+    // Signed in as the other kind of person still means "not signed in" here.
+    if (roles.includes('parent') || !req.user) throw new HttpError(401, 'signed_out', 'Please sign in');
+    throw new HttpError(403, 'forbidden', 'You do not have access to this');
+  };
+}
+
+/** A teacher reaches only their own classes. Others look the same as missing ones. */
+export async function ownClass(req, classId) {
+  const filter = { _id: id(String(classId), 'class') };
+  if (req.user.role !== 'admin') filter.teacher = req.user._id;
+  const room = await ClassRoom.findOne(filter).populate('school', 'name code');
+  if (!room) throw notFound('Class not found');
+  return room;
+}

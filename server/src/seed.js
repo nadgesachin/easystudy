@@ -1,0 +1,90 @@
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import {
+  Challenge, ClassRoom, Homework, HomeworkFile, LuckyCheck, Parent, School, SignOff, Student, User,
+} from './models.js';
+import { addDays, closesAt, isSunday, nextSchoolDay, today } from './dates.js';
+import { syncSchools } from './schools/source.js';
+
+export const DEMO_PASSWORD = 'easystudy123';
+
+const NAMES = ['Aarav Patel', 'Ananya Rathod', 'Bhavya Solanki', 'Chirag Desai', 'Diya Varli', 'Farhan Shaikh',
+  'Gauri Dhodi', 'Harsh Parmar', 'Isha Halpati', 'Jay Kokna', 'Kavya Joshi', 'Laksh Mahla', 'Meera Dubla',
+  'Nikhil Thakar', 'Ojas Bhoya', 'Pooja Gavit', 'Rohan Kamli', 'Saanvi Nair', 'Tanvi Pawar', 'Yash Chauhan'];
+const WORK = {
+  गणित: ['पेज 42, सवाल 1 से 5', '7 और 8 का पहाड़ा लिखो', 'भाग के 6 सवाल', 'पेज 45, सवाल 2 से 8'],
+  हिंदी: ['"मेरा गाँव" पर 10 लाइन लिखो', 'पाठ 6 के कठिन शब्द', 'कविता याद करो', 'पाठ 7 के प्रश्न 1 से 4'],
+  English: ['Read lesson 5 and write 5 new words', 'Write 5 sentences about your school', 'Learn the poem', 'Exercise B, page 31'],
+};
+const SUBJECTS = Object.keys(WORK);
+
+/** Repeatable random numbers, so the demo looks the same every time. */
+function randomFrom(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Replaces everything in the database with dummy data. */
+export async function seed() {
+  // Other apps also have collections called "schools" and "users". Never empty theirs.
+  const { name } = mongoose.connection;
+  if (!/^(easystudy|test)/.test(name)) throw new Error(`Refusing to erase database "${name}": its name must start with "easystudy"`);
+  const all = [Challenge, ClassRoom, Homework, HomeworkFile, LuckyCheck, Parent, School, SignOff, Student, User];
+  await Promise.all(all.map((m) => m.deleteMany({})));
+  await Promise.all(all.map((m) => m.init()));
+  await syncSchools();
+  const [school, other] = await School.find().sort('code');
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const [, teacher, otherTeacher] = await User.create([
+    { name: 'Demo Admin', email: 'admin@demo.test', role: 'admin', passwordHash },
+    { name: 'Priya Ma’am', email: 'teacher@demo.test', role: 'teacher', school: school._id, passwordHash },
+    { name: 'Ramesh Sir', email: 'teacher2@demo.test', role: 'teacher', school: other._id, passwordHash },
+  ]);
+  const [room, otherRoom] = await ClassRoom.create([
+    { school: school._id, grade: '5', section: 'A', teacher: teacher._id },
+    { school: other._id, grade: '4', section: 'B', teacher: otherTeacher._id },
+  ]);
+  const students = await Student.create(NAMES.map((name, i) => ({ classroom: room._id, name, rollNo: i + 1 })));
+  await Student.create(NAMES.slice(0, 6).map((name, i) => ({ classroom: otherRoom._id, name: `${name.split(' ')[0]} (4-B)`, rollNo: i + 1 })));
+  await Parent.create(students.map((s, i) => ({
+    name: `${s.name.split(' ')[1]} ${i % 2 ? 'ji (papa)' : 'ji (mummy)'}`, relation: i % 2 ? 'father' : 'mother', students: [s._id],
+  })));
+
+  // Two weeks of past homework, plus today's homework that is still open.
+  const dues = [];
+  for (let d = addDays(today(), -13); d <= today(); d = addDays(d, 1)) if (!isSunday(d)) dues.push(d);
+  dues.push(nextSchoolDay(today()));
+  const homework = await Homework.create(dues.flatMap((dueOn, n) => {
+    let given = addDays(dueOn, -1);
+    if (isSunday(given)) given = addDays(given, -1);
+    return SUBJECTS.map((subject) => ({ classroom: room._id, subject, title: WORK[subject][n % 4], assignedOn: given, dueOn }));
+  }));
+
+  const random = randomFrom(7);
+  const effort = students.map((_, i) => ([3, 11].includes(i) ? 0.35 : 0.9));
+  const signOffs = [];
+  for (const dueOn of dues.filter((d) => d <= today())) {
+    const items = homework.filter((h) => h.dueOn === dueOn);
+    students.forEach((s, i) => {
+      if (random() < 0.05) return; // the parent forgot to sign
+      const finished = random() < effort[i];
+      const missedOne = Math.floor(random() * items.length);
+      items.forEach((h, k) => {
+        const done = finished || k !== missedOne;
+        signOffs.push({
+          homework: h._id, student: s._id, via: 'dummy',
+          signedAt: new Date(closesAt(dueOn).getTime() - (9 + random() * 3) * 3600000),
+          answer: done ? (random() < 0.8 ? 'self' : 'helped') : 'not_done',
+          ...(!done && { reason: random() < 0.6 ? 'not_understood' : 'other' }),
+        });
+      });
+    });
+  }
+  await SignOff.insertMany(signOffs);
+  return { students: students.length, homework: homework.length, signOffs: signOffs.length };
+}

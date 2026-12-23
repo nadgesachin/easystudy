@@ -1,0 +1,11 @@
+{
+  "name": "easystudy",
+  "private": true,
+  "scripts": {
+    "setup": "npm install --prefix server && npm install --prefix client && npm run build --prefix client",
+    "demo": "npm run demo --prefix server",
+    "test": "npm test --prefix server",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client"
+  }
+}

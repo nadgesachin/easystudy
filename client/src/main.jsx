@@ -1,0 +1,37 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import '@fontsource/baloo-2/600.css';
+import '@fontsource/baloo-2/700.css';
+import '@fontsource/mukta/400.css';
+import '@fontsource/mukta/600.css';
+import './styles.css';
+import { LangProvider } from './lang.jsx';
+import { Home, StaffHome } from './pages/Home.jsx';
+import { SchoolList, SchoolPage } from './pages/Admin.jsx';
+import { ClassPage } from './pages/ClassPage.jsx';
+import { HomeworkPage } from './pages/HomeworkPage.jsx';
+import { Panel } from './pages/Panel.jsx';
+import { ParentHome } from './pages/ParentHome.jsx';
+import { Join } from './pages/Join.jsx';
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <LangProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/parent" element={<ParentHome />} />
+          <Route path="/join/:token" element={<Join />} />
+          <Route path="/staff" element={<StaffHome />} />
+          <Route path="/schools" element={<SchoolList />} />
+          <Route path="/schools/:id" element={<SchoolPage />} />
+          <Route path="/class/:id" element={<ClassPage />} />
+          <Route path="/homework/:id" element={<HomeworkPage />} />
+          <Route path="/panel/:id" element={<Panel />} />
+          <Route path="*" element={<main className="center"><p>This page does not exist.</p><Link className="btn primary" to="/">Go to the start</Link></main>} />
+        </Routes>
+      </BrowserRouter>
+    </LangProvider>
+  </StrictMode>,
+);

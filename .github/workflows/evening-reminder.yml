@@ -1,5 +1,6 @@
 # Render's free plan sleeps when nobody visits. This wakes the portal in the evening,
 # and the portal then sends the reminders by itself. Not needed on a paid plan.
+# GitHub stops scheduled jobs after 60 days without a change in a public repository.
 name: Wake the portal for the evening reminder
 on:
   schedule:
@@ -9,11 +10,9 @@ on:
 permissions: {}
 jobs:
   wake:
-    # Set PORTAL_URL under Settings > Secrets and variables > Actions > Variables.
-    if: vars.PORTAL_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - run: curl --fail --silent --show-error --retry 6 --retry-delay 20 --retry-all-errors --max-time 90 "$PORTAL_URL/api/health"
         env:
-          PORTAL_URL: ${{ vars.PORTAL_URL }}
+          PORTAL_URL: https://easystudy-80yj.onrender.com

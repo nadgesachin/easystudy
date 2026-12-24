@@ -44,7 +44,7 @@ A child who leaves is removed with **Edit**, which also deletes their records.
 - Set `NODE_ENV=production`, `APP_ORIGIN` (not needed on Render) and `MONGODB_URI`. The sign-in and reminder keys are made on the first start and kept in the database. After `npm run setup`, `npm start --prefix server` serves the app and the API together.
 - `render.yaml` sets up one Render service that serves everything. Push this folder to a Git repository, choose **New > Blueprint** on Render and fill in the values it asks for. Any other host with Node 22 works too: `npm run build:deploy`, then `npm start`.
 - Use a new, separate database for easyStudy, with its own user, and turn on backups.
-- Render's free plan sleeps after 15 minutes without visitors. On that plan `.github/workflows/evening-reminder.yml` wakes it for the evening reminder: set the repository variable `PORTAL_URL` to the portal's address. GitHub can start it late, so the reminder may arrive after 7:30 PM.
+- Render's free plan sleeps after 15 minutes without visitors. On that plan `.github/workflows/evening-reminder.yml` wakes it for the evening reminder: `PORTAL_URL` in that file must be the portal's address. GitHub can start it late, so the reminder may arrive after 7:30 PM.
 - Do not load the dummy data on the real database: its passwords are public. On an empty database the first admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; change that password after the first sign-in. Another way: `npm run create-admin --prefix server -- you@school.example "Your Name"`.
 - A phone's PIN also passes the scan, so a child who knows it can sign. The lucky check and the teacher's own mark are there for this.
 

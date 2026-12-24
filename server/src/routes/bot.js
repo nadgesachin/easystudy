@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { Homework, Student } from '../models.js';
+import { Homework, STAFF, Student } from '../models.js';
 import { bad, HttpError, isObject, need, ownClass, str } from '../http.js';
 import { isDay } from '../dates.js';
 import { className } from '../status.js';
@@ -14,7 +14,7 @@ const perTeacher = rateLimit({
   message: { code: 'too_many', message: 'Please wait a few minutes' },
 });
 
-bot.post('/classes/:id/chat', need('teacher', 'admin'), perTeacher, async (req, res) => {
+bot.post('/classes/:id/chat', need(...STAFF), perTeacher, async (req, res) => {
   const room = await ownClass(req, req.params.id);
   if (!chatOn()) throw new HttpError(503, 'chat_off', 'Chat is not set up yet');
   const said = str(req.body.text, 'Message', { max: 300 });

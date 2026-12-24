@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { ANSWERS, Homework, HomeworkFile, Parent, REASONS, SignOff, Student } from '../models.js';
+import { ANSWERS, Homework, HomeworkFile, Parent, REASONS, SignOff, STAFF, Student } from '../models.js';
 import { bad, HttpError, id, isObject, need, notFound, ownClass, startSession, str } from '../http.js';
 import { config } from '../config.js';
 import { addDays, closesAt, isDay, isOpen, today } from '../dates.js';
@@ -184,7 +184,7 @@ parents.delete('/parent/reminder', need('parent'), async (req, res) => {
 
 /* Homework attachments, for parents of that class and its teacher */
 
-parents.get('/files/:id', need('parent', 'teacher', 'admin'), async (req, res) => {
+parents.get('/files/:id', need('parent', ...STAFF), async (req, res) => {
   const file = await HomeworkFile.findById(id(req.params.id));
   if (!file) throw notFound('File not found');
   const isParent = req.parent && await Student.exists({ _id: { $in: req.parent.students }, classroom: file.classroom });

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { LangButton, useLang } from '../lang.jsx';
-import { ErrorNote, Field, Loading, Notebook, StaffPage, useAction, useLoad } from '../ui.jsx';
+import { ErrorNote, Field, Loading, Notebook, PasswordForm, StaffPage, useAction, useLoad } from '../ui.jsx';
 
 export function Home() {
   const { t } = useLang();
@@ -26,6 +26,8 @@ export function StaffHome() {
   const { data, error, reload } = useLoad('/auth/me');
   if (!data) return <Loading error={error} />;
   if (!data.staff) return <SignIn onDone={reload} />;
+  if (data.staff.mustChangePassword) return <FirstPassword onDone={reload} />;
+  if (data.staff.role === 'school') return <Navigate to={`/schools/${data.staff.school}`} replace />;
   if (data.staff.role === 'admin') return <Navigate to="/schools" replace />;
   return <MyClasses name={data.staff.name} />;
 }
@@ -44,11 +46,26 @@ function SignIn({ onDone }) {
       <main className="cover-main">
         <form className="label" onSubmit={submit}>
           <h1>Teacher sign in</h1>
-          <Field label="Email"><input name="email" type="email" autoComplete="username" required value={form.email} onChange={set} /></Field>
+          <Field label="Email or login ID"><input name="email" type="email" autoComplete="username" required value={form.email} onChange={set} /></Field>
           <Field label="Password"><input name="password" type="password" autoComplete="current-password" required value={form.password} onChange={set} /></Field>
           <ErrorNote>{error?.message}</ErrorNote>
           <button className="btn primary big" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
+      </main>
+    </div>
+  );
+}
+
+function FirstPassword({ onDone }) {
+  return (
+    <div className="cover">
+      <header className="cover-top"><b>easyStudy</b></header>
+      <main className="cover-main">
+        <div className="label">
+          <h1>Choose your own password</h1>
+          <p>The password you were given works only for this step.</p>
+          <PasswordForm currentLabel="Password you were given" onDone={onDone} />
+        </div>
       </main>
     </div>
   );

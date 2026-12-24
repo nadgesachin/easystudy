@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { config } from '../config.js';
 import { HttpError } from '../http.js';
-import { ClassRoom, School } from '../models.js';
+import { ClassRoom, School, User } from '../models.js';
 
 /** The school list of the DNH ICT portal. Only ever reads, and only these few fields. */
 async function fromPortal(uri, dbName) {
@@ -46,7 +46,8 @@ export async function syncSchools({ builtIn = false } = {}) {
     })));
     if (source === 'portal') {
       // Once the portal's list is here, unused schools of the built-in list can go.
-      await School.deleteMany({ source: 'list', _id: { $nin: await ClassRoom.distinct('school') } });
+      const used = [...await ClassRoom.distinct('school'), ...await User.distinct('school')].filter(Boolean);
+      await School.deleteMany({ source: 'list', _id: { $nin: used } });
     }
   }
   return { source, count: rows.length };

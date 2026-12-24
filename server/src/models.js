@@ -23,13 +23,20 @@ export const School = model('School', new Schema({
 /** Keys the server made for itself, see setup.js. */
 export const Secret = model('Secret', new Schema({ _id: String, value: { type: Schema.Types.Mixed, required: true } }));
 
-export const User = model('User', new Schema({
+// admin: every school. school: the admin teacher of one school. teacher: their own classes.
+export const STAFF = ['admin', 'school', 'teacher'];
+
+const user = new Schema({
   name: text(80, { required: true }),
   email: text(160, { required: true, unique: true, lowercase: true }),
   passwordHash: { type: String, required: true },
-  role: { type: String, enum: ['admin', 'teacher'], required: true },
-  school: ref('School'),
-}, { timestamps: true }));
+  role: { type: String, enum: STAFF, required: true },
+  school: ref('School', { required() { return this.role === 'school'; } }),
+  // Set while the password is one that somebody else has seen, such as from the Excel file.
+  mustChangePassword: Boolean,
+}, { timestamps: true });
+user.index({ school: 1 }, { unique: true, partialFilterExpression: { role: 'school' } });
+export const User = model('User', user);
 
 const classRoom = new Schema({
   school: ref('School', { required: true, index: true }),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Phone, setTime, startApp } from './helpers.js';
 import mongoose from 'mongoose';
 import { config } from '../src/config.js';
-import { School, ClassRoom, Homework, LuckyCheck, Parent, SignOff, Student } from '../src/models.js';
+import { School, ClassRoom, Homework, LuckyCheck, Parent, SignOff, Student, User } from '../src/models.js';
 import { statusOf, dayStatus } from '../src/status.js';
 import { nextSchoolDay, today, weekStart } from '../src/dates.js';
 
@@ -248,6 +248,8 @@ test('schools come from the portal database without changing it', async () => {
     { name: 'Merged School', udiseCode: '26010100102', isActive: false },
   ]);
   const snapshot = JSON.stringify(await portal.find().toArray());
+  const withLogin = await School.create({ name: 'Login Only', code: 'L-1', source: 'list' });
+  await User.create({ name: 'School admin', email: 'l-1@easystudy.local', role: 'school', school: withLogin._id, passwordHash: 'x'.repeat(60) });
   config.portalMongoUri = `mongodb://${mongoose.connection.host}:${mongoose.connection.port}/`;
   config.portalDbName = 'dnh_portal';
   try {
@@ -261,7 +263,8 @@ test('schools come from the portal database without changing it', async () => {
     assert.equal(JSON.stringify(await portal.find().toArray()), snapshot);
     assert.equal((await School.findById(roomA.school)).code, '26010100103', 'a school in use keeps its classes and gets its real code');
     assert.ok(await School.exists({ _id: roomB.school }), 'a listed school in use stays even if the portal does not have it');
-    assert.equal(await School.countDocuments({ source: 'list', _id: { $nin: await ClassRoom.distinct('school') } }), 0);
+    assert.equal(await School.countDocuments({ source: 'list', _id: { $nin: [...await ClassRoom.distinct('school'), withLogin._id] } }), 0);
+    assert.ok(await School.exists({ _id: withLogin._id }), 'a school that has a login stays');
   } finally {
     config.portalMongoUri = '';
     config.portalDbName = '';

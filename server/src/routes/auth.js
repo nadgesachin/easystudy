@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { User } from '../models.js';
-import { endSession, HttpError, need, newPassword, signInStaff, str } from '../http.js';
+import { endSession, HttpError, newPassword, signInStaff, str } from '../http.js';
 
 export const auth = Router();
 
@@ -18,10 +18,14 @@ auth.post('/login', async (req, res) => {
   res.json({ role: user.role, name: user.name });
 });
 
-auth.post('/password', need('teacher', 'admin'), async (req, res) => {
+auth.post('/password', async (req, res) => {
+  // Not need(): this is the one thing a person with a handed-out password may do.
+  if (!req.user) throw new HttpError(401, 'signed_out', 'Please sign in');
   const current = str(req.body.current, 'Current password', { max: 200 });
   if (!await bcrypt.compare(current, req.user.passwordHash)) throw new HttpError(400, 'wrong_password', 'The current password is wrong');
+  if (req.body.password === current) throw new HttpError(400, 'same_password', 'Choose a password different from the current one');
   req.user.passwordHash = await newPassword(req.body.password);
+  req.user.mustChangePassword = undefined;
   await req.user.save();
   signInStaff(res, req.user);
   res.json({ ok: true });
@@ -33,6 +37,8 @@ auth.post('/logout', (req, res) => {
 });
 
 auth.get('/me', (req, res) => res.json({
-  staff: req.user ? { role: req.user.role, name: req.user.name } : null,
+  staff: req.user ? {
+    role: req.user.role, name: req.user.name, school: req.user.school, mustChangePassword: Boolean(req.user.mustChangePassword),
+  } : null,
   parent: req.parent ? { name: req.parent.name } : null,
 }));

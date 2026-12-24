@@ -28,9 +28,10 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 
 ## Add a real class
 
-1. Admin: open the school, add the teacher, then add the class.
-2. Teacher: open **Students and parents**, press **Add a class list** and paste the cells from Excel (Roll, Student, Mother, Father, Guardian). The same list can be sent again later; only new names are added.
-3. At a parents' meeting, show each parent their own QR code.
+1. Main admin: press **School logins** to make one admin teacher login for every school. The login IDs and first passwords come as an Excel file, once; the server keeps only hashes. Never add that file to this repository.
+2. Admin teacher of the school: sign in, choose an own password, add the teachers, then add the classes. They reach their own school only.
+3. Teacher: open **Students and parents**, press **Add a class list** and paste the cells from Excel (Roll, Student, Mother, Father, Guardian). The same list can be sent again later; only new names are added.
+4. At a parents' meeting, show each parent their own QR code.
 
 A child who leaves is removed with **Edit**, which also deletes their records.
 

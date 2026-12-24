@@ -21,6 +21,7 @@ export function useLoad(path) {
 
 export function Loading({ error, signIn }) {
   if (error?.status === 401 && signIn) return <main className="center"><p>Please sign in.</p><Link className="btn primary" to={signIn}>Sign in</Link></main>;
+  if (error?.code === 'change_password') return <main className="center"><p>{error.message}.</p><Link className="btn primary" to="/staff">Choose a password</Link></main>;
   return <main className="center"><p role={error ? 'alert' : 'status'}>{error ? error.message : 'Loading…'}</p></main>;
 }
 
@@ -54,24 +55,28 @@ export function Dialog({ title, onClose, children, wide }) {
   );
 }
 
-function ChangePassword({ onClose }) {
+export function PasswordForm({ currentLabel = 'Current password', onDone }) {
   const { busy, error, run } = useAction();
-  const [done, setDone] = useState(false);
   const submit = (e) => {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget));
-    run(async () => { await api.post('/auth/password', values); setDone(true); });
+    run(async () => { await api.post('/auth/password', values); await onDone(); });
   };
   return (
+    <form onSubmit={submit}>
+      <Field label={currentLabel}><input name="current" type="password" autoComplete="current-password" required /></Field>
+      <Field label="New password" hint="At least 8 characters"><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
+      <ErrorNote>{error?.message}</ErrorNote>
+      <button className="btn primary" disabled={busy}>Change password</button>
+    </form>
+  );
+}
+
+function ChangePassword({ onClose }) {
+  const [done, setDone] = useState(false);
+  return (
     <Dialog title="Change password" onClose={onClose}>
-      {done ? <p role="status">Your password is changed. Other devices are signed out.</p> : (
-        <form onSubmit={submit}>
-          <Field label="Current password"><input name="current" type="password" autoComplete="current-password" required /></Field>
-          <Field label="New password" hint="At least 8 characters"><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
-          <ErrorNote>{error?.message}</ErrorNote>
-          <button className="btn primary" disabled={busy}>Change password</button>
-        </form>
-      )}
+      {done ? <p role="status">Your password is changed. Other devices are signed out.</p> : <PasswordForm onDone={() => setDone(true)} />}
     </Dialog>
   );
 }

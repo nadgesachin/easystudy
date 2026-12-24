@@ -3,8 +3,8 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { config } from '../config.js';
-import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Parent, RELATIONS, SignOff, Student } from '../models.js';
-import { bad, HttpError, id, isObject, need, notFound, ownClass, str } from '../http.js';
+import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Parent, RELATIONS, SignOff, STAFF, Student } from '../models.js';
+import { bad, classFilter, HttpError, id, isObject, need, notFound, ownClass, str } from '../http.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { chatOn } from '../bot.js';
 import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
@@ -12,7 +12,7 @@ import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
 export const classes = Router();
-classes.use(need('teacher', 'admin'));
+classes.use(need(...STAFF));
 
 const LUCKY_COUNT = 3;
 const FILE_TYPES = {
@@ -32,8 +32,7 @@ async function ownHomework(req, homeworkId) {
 }
 
 classes.get('/classes', async (req, res) => {
-  const filter = req.user.role === 'admin' ? {} : { teacher: req.user._id };
-  const rooms = await ClassRoom.find(filter).sort('grade section').populate('school', 'name');
+  const rooms = await ClassRoom.find(classFilter(req.user)).sort('grade section').populate('school', 'name');
   res.json(rooms.map((r) => ({ id: r.id, name: className(r), school: r.school.name })));
 });
 

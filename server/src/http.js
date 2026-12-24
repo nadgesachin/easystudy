@@ -83,19 +83,26 @@ export async function loadSession(req, _res, next) {
 
 export function need(...roles) {
   return (req, _res, next) => {
-    const have = [req.user?.role, req.parent && 'parent'].filter(Boolean);
-    if (roles.some((r) => have.includes(r))) return next();
+    if (req.parent && roles.includes('parent')) return next();
+    if (req.user && roles.includes(req.user.role)) {
+      if (req.user.mustChangePassword) throw new HttpError(403, 'change_password', 'Choose your own password first');
+      return next();
+    }
     // Signed in as the other kind of person still means "not signed in" here.
     if (roles.includes('parent') || !req.user) throw new HttpError(401, 'signed_out', 'Please sign in');
     throw new HttpError(403, 'forbidden', 'You do not have access to this');
   };
 }
 
-/** A teacher reaches only their own classes. Others look the same as missing ones. */
+/** The classes a staff member reaches: all, those of their school, or their own. */
+export function classFilter({ role, school, _id }) {
+  if (role === 'admin') return {};
+  return role === 'school' ? { school } : { teacher: _id };
+}
+
+/** Classes out of reach look the same as missing ones. */
 export async function ownClass(req, classId) {
-  const filter = { _id: id(String(classId), 'class') };
-  if (req.user.role !== 'admin') filter.teacher = req.user._id;
-  const room = await ClassRoom.findOne(filter).populate('school', 'name code');
+  const room = await ClassRoom.findOne({ _id: id(String(classId), 'class'), ...classFilter(req.user) }).populate('school', 'name code');
   if (!room) throw notFound('Class not found');
   return room;
 }

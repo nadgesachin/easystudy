@@ -72,9 +72,9 @@ test('a new password works and signs out other devices', async () => {
 
   const user = await User.findOne({ email: 'teacher2@demo.test' });
   await teacher.put(`/api/admin/teachers/${user.id}/password`).send({ password: 'from-the-admin' }).expect(403);
-  await admin.put(`/api/admin/teachers/${user.id}/password`).send({ password: 'from-the-admin' }).expect(200);
+  const { body } = await admin.put(`/api/admin/teachers/${user.id}/password`).expect(200);
   await phone.get('/api/classes').expect(401);
-  await app.client().post('/api/auth/login').send({ email: user.email, password: 'from-the-admin' }).expect(200);
+  await app.client().post('/api/auth/login').send({ email: user.email, password: body.password }).expect(200);
   const me = await User.findOne({ role: 'admin' });
   await admin.put(`/api/admin/teachers/${me.id}/password`).send({ password: 'from-the-admin' }).expect(404);
 });

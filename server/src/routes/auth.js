@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { User } from '../models.js';
-import { endSession, HttpError, newPassword, signInStaff, str } from '../http.js';
+import { endSession, HttpError, LOGIN_DOMAIN, newPassword, signInStaff, str } from '../http.js';
 
 export const auth = Router();
 
@@ -9,12 +9,13 @@ export const auth = Router();
 const NO_USER_HASH = bcrypt.hashSync('no such user', 10);
 
 auth.post('/login', async (req, res) => {
-  const email = str(req.body.email, 'Email').toLowerCase();
+  const typed = str(req.body.email, 'Email').toLowerCase();
+  const email = typed.includes('@') ? typed : typed + LOGIN_DOMAIN;
   const password = str(req.body.password, 'Password', { max: 72 });
   const user = await User.findOne({ email });
   const ok = await bcrypt.compare(password, user?.passwordHash ?? NO_USER_HASH);
   if (!user || !ok) throw new HttpError(401, 'wrong_login', 'Email or password is wrong');
-  signInStaff(res, user);
+  signInStaff(res, user, req.body.keep === true);
   res.json({ role: user.role, name: user.name });
 });
 
@@ -27,7 +28,7 @@ auth.post('/password', async (req, res) => {
   req.user.passwordHash = await newPassword(req.body.password);
   req.user.mustChangePassword = undefined;
   await req.user.save();
-  signInStaff(res, req.user);
+  signInStaff(res, req.user, req.keepSignedIn);
   res.json({ ok: true });
 });
 

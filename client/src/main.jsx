@@ -11,6 +11,8 @@ import { Home, StaffHome } from './pages/Home.jsx';
 import { SchoolList, SchoolPage } from './pages/Admin.jsx';
 import { ClassPage } from './pages/ClassPage.jsx';
 import { HomeworkPage } from './pages/HomeworkPage.jsx';
+import { PanelDevice } from './pages/PanelDevice.jsx';
+import { Slips } from './pages/Slips.jsx';
 import { Panel } from './pages/Panel.jsx';
 import { ParentHome } from './pages/ParentHome.jsx';
 import { Join } from './pages/Join.jsx';
@@ -29,7 +31,9 @@ createRoot(document.getElementById('root')).render(
           <Route path="/schools/:id" element={<SchoolPage />} />
           <Route path="/class/:id" element={<ClassPage />} />
           <Route path="/homework/:id" element={<HomeworkPage />} />
+          <Route path="/panel" element={<PanelDevice />} />
           <Route path="/panel/:id" element={<Panel />} />
+          <Route path="/slips/:id" element={<Slips />} />
           <Route path="*" element={<main className="center"><p>This page does not exist.</p><Link className="btn primary" to="/">Go to the start</Link></main>} />
         </Routes>
       </BrowserRouter>

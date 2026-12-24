@@ -69,3 +69,9 @@ export function readClassList(text) {
   });
   return { students, problems };
 }
+
+/** One name per line, with an email after it for those who have one. */
+export const readTeachers = (text) => text.split('\n').map((line) => {
+  const email = line.match(/[^\s,;<>]+@[^\s,;<>]+/)?.[0] ?? '';
+  return { name: line.replace(email, '').replace(/[\t,;<>]+/g, ' ').replace(/\s+/g, ' ').trim(), email };
+}).filter((t) => t.name);

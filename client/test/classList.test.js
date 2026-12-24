@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readClassList, TEMPLATE } from '../src/classList.js';
+import { readClassList, TEMPLATE, readTeachers } from '../src/classList.js';
 
 test('the template reads back without problems', () => {
   const { students, problems } = readClassList(TEMPLATE);
@@ -26,4 +26,10 @@ test('mistakes are named with their row', () => {
   assert.match(problems[1], /Row 4/);
   assert.match(problems[2], /Row 5/);
   assert.deepEqual(readClassList('  \n').students, []);
+});
+
+test('teacher names are read with or without an email', () => {
+  assert.deepEqual(readTeachers('Priya Patel\n\nRamesh Joshi\tramesh@example.com\nआशा, asha@x.in\nonly@mail.in'), [
+    { name: 'Priya Patel', email: '' }, { name: 'Ramesh Joshi', email: 'ramesh@example.com' }, { name: 'आशा', email: 'asha@x.in' },
+  ]);
 });

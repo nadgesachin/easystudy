@@ -25,6 +25,10 @@ const MESSAGES = {
     hi: { title: 'होमवर्क साइन करना बाकी है', body: `बच्चे की कॉपी देखकर साइन कर दीजिए। समय सुबह ${clockTime(config.cutoff)} बजे तक है।` },
     en: { title: 'Homework is waiting for your sign', body: `Check the notebook and sign. You have until ${clockTime(config.cutoff)} in the morning.` },
   },
+  notice: {
+    hi: { title: 'टीचर का मैसेज', body: 'पढ़ने के लिए easyStudy खोलें।' },
+    en: { title: 'Message from the teacher', body: 'Open easyStudy to read it.' },
+  },
   started: {
     hi: { title: 'रिमाइंडर चालू हो गया', body: `साइन करना बाकी होगा तो शाम ${clockTime(config.reminderTime)} बजे याद दिलाएँगे।` },
     en: { title: 'Reminder is on', body: `We will remind you at ${clockTime(config.reminderTime)} in the evening, only if homework is not signed.` },
@@ -79,6 +83,14 @@ export async function sendReminders() {
     if (results.some(Boolean)) sent += 1;
   }
   return sent;
+}
+
+/** Tells these parents' phones that a message is waiting. The message itself stays off the lock screen. */
+export async function tellParents(studentIds) {
+  if (!reminderOn()) return;
+  const parents = await Parent.find({ students: { $in: studentIds }, 'push.0': { $exists: true } }).lean();
+  const phones = parents.flatMap((p) => p.push.map((phone) => [p._id, phone]));
+  for (let i = 0; i < phones.length; i += 10) await Promise.all(phones.slice(i, i + 10).map(([id, phone]) => notify(id, phone, 'notice')));
 }
 
 export function startReminders() {

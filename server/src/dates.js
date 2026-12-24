@@ -21,9 +21,11 @@ const weekday = (day) => new Date(`${day}T00:00:00Z`).getUTCDay(); // 0 = Sunday
 
 export const isSunday = (day) => weekday(day) === 0;
 
-export function nextSchoolDay(day) {
-  const next = addDays(day, 1);
-  return isSunday(next) ? addDays(next, 1) : next;
+/** The next day that is neither a Sunday nor one of these holidays. */
+export function nextSchoolDay(day, holidays = []) {
+  let next = addDays(day, 1);
+  while (isSunday(next) || holidays.includes(next)) next = addDays(next, 1);
+  return next;
 }
 
 export const weekStart = (day) => addDays(day, -((weekday(day) + 6) % 7)); // Monday

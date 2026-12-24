@@ -15,6 +15,7 @@ export function Home() {
           <Link className="btn primary big" to="/parent">I am a parent</Link>
           <Link className="btn outline big" to="/staff">I am a teacher</Link>
           <Link className="btn outline big" to="/admin">Admin login</Link>
+          <Link className="quiet-link" to="/panel">This is a classroom screen</Link>
         </div>
       </main>
     </div>
@@ -33,7 +34,7 @@ export function StaffHome({ admin = false }) {
 }
 
 function SignIn({ admin, onDone }) {
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState({ email: '', password: '', keep: false });
   const { busy, error, run } = useAction();
   const set = (e) => setForm({ ...form, [e.target.name]: e.target.value });
   const submit = (e) => {
@@ -47,8 +48,9 @@ function SignIn({ admin, onDone }) {
         <form className="label" onSubmit={submit}>
           <h1>{admin ? 'Admin sign in' : 'Teacher sign in'}</h1>
           {admin && <p>For the main admin and the admin teacher of each school.</p>}
-          <Field label="Email or login ID"><input name="email" type="email" autoComplete="username" required value={form.email} onChange={set} /></Field>
+          <Field label="Email or login ID"><input name="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" required value={form.email} onChange={set} /></Field>
           <Field label="Password"><input name="password" type="password" autoComplete="current-password" required value={form.password} onChange={set} /></Field>
+          <label className="check"><input type="checkbox" checked={form.keep} onChange={(e) => setForm({ ...form, keep: e.target.checked })} /><span>Keep me signed in for 30 days. Only on your own phone or computer.</span></label>
           <ErrorNote>{error?.message}</ErrorNote>
           <button className="btn primary big" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           <Link to={admin ? '/staff' : '/admin'}>{admin ? 'I am a teacher' : 'I am an admin'}</Link>
@@ -84,7 +86,7 @@ function MyClasses({ name }) {
       <div className="cards">
         {data.map((c) => (
           <button type="button" key={c.id} className="class-card" onClick={() => navigate(`/class/${c.id}`)}>
-            <strong>{c.name}</strong><span>{c.school}</span>
+            <strong>{c.name}</strong><span>{c.subjects.length ? c.subjects.join(', ') : c.school}</span>
           </button>
         ))}
       </div>

@@ -5,7 +5,7 @@ import { understand } from '../bot/commands.js';
 import { line } from '../bot/lines.js';
 import { canListen, hush, listen, say, useHasVoice } from '../bot/speech.js';
 import { dayName } from '../lang.jsx';
-import { Dialog, ErrorNote, Goal, Loading, Notebook, STATUS, useAction, useLoad } from '../ui.jsx';
+import { Dialog, ErrorNote, Goal, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
 
 const HISTORY = 6;
 const VOICE = 'bot-voice';
@@ -13,8 +13,10 @@ const savedVoice = () => {
   try { return localStorage.getItem(VOICE) === 'en' ? 'en' : 'hi'; } catch { return 'hi'; }
 };
 
-export function Panel() {
-  const { id } = useParams();
+/** device: a connected classroom screen. It has no way out to the teacher's pages. */
+export function Panel({ device = null }) {
+  const params = useParams();
+  const id = device ?? params.id;
   // The screen is in English. The bot's voice is chosen on the panel.
   const [voice, setVoice] = useState(savedVoice);
   const [day, setDay] = useState(null);
@@ -41,7 +43,7 @@ export function Panel() {
 
   // Keep the list fresh while it hangs on the wall.
   useEffect(() => {
-    const timer = setInterval(reload, 60000);
+    const timer = setInterval(reload, 20000);
     return () => clearInterval(timer);
   }, [reload]);
   useEffect(() => hush, []);
@@ -49,18 +51,23 @@ export function Panel() {
   // A new day or voice starts clean.
   useEffect(() => { quiet(); setSaid(null); setShowRest(false); given.current.clear(); }, [data?.day, voice]);
 
-  if (!data) return <Loading error={error} signIn="/staff" />;
-  if (!data.day) return <div className="panel"><main className="center light"><Notebook /><h1>No homework yet</h1><Link className="btn accent big" to={`/class/${id}`}>Give homework</Link></main></div>;
+  if (!data) return <Loading error={error} signIn={device ? '/panel' : '/staff'} />;
+  if (!data.day) return <div className="panel"><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
 
   const done = data.students.filter((s) => s.status === 'done');
-  const rest = data.students.filter((s) => s.status === 'not_done' || s.status === 'unsigned');
+  const rest = data.students.filter((s) => s.status === 'not_done');
+  // Nobody signed at home. That says nothing about the child's work, so it is never called "not done".
+  const unsigned = data.students.filter((s) => s.status === 'unsigned');
+  const allDone = !rest.length && !unsigned.length;
   const excused = data.students.filter((s) => s.status === 'excused');
   const namesOf = (list) => list.map((s) => s.name).join(', ');
 
   const speak = async (words, show = words) => {
     setSaid(show);
     setTalking(true);
-    if (await say(words, { rate: 0.95, pitch: 1.25 })) setTalking(false);
+    const finished = await say(words, { rate: 0.95, pitch: 1.25 });
+    if (finished) setTalking(false);
+    return finished;
   };
   // The names are already on the screen, so the bubble shows "…" where the voice reads them.
   const tell = (name, { names, ...values } = {}) => {
@@ -72,15 +79,17 @@ export function Panel() {
   const readDone = () => {
     if (data.open) return tell('open');
     if (!done.length) return tell('none');
-    if (!rest.length) return tell('allDone');
+    if (allDone) return tell('allDone');
     return tell('done', { n: done.length, names: namesOf(done) });
   };
-  const readRest = () => {
+  const readRest = async () => {
     if (data.open) return tell('open');
-    if (!rest.length) return tell('allDone');
+    if (allDone) return tell('allDone');
     setShowRest(true);
-    return tell('rest', { names: namesOf(rest) });
+    if (rest.length && !await tell('rest', { names: namesOf(rest) })) return undefined;
+    return unsigned.length ? tell('unsigned', { names: namesOf(unsigned) }) : undefined;
   };
+  const askNotebook = (student) => tell('notebook', { name: student.name.split(' ')[0] });
   const giveActivity = (student) => {
     const others = data.activities.filter((a) => a !== activity?.text);
     const from = others.length ? others : data.activities;
@@ -98,10 +107,11 @@ export function Panel() {
   const activityFor = (rollNo) => {
     if (rollNo) {
       const student = data.students.find((s) => s.rollNo === rollNo);
-      return student ? giveActivity(student) : tell('noRoll');
+      if (!student) return tell('noRoll');
+      return student.status === 'unsigned' ? askNotebook(student) : giveActivity(student);
     }
     if (data.open) return tell('open');
-    if (!rest.length) return tell('allDone');
+    if (!rest.length) return tell(allDone ? 'allDone' : 'unsigned', { names: namesOf(unsigned) });
     return giveActivity(rest.find((s) => !given.current.has(s.id)) ?? rest[0]);
   };
   const openLucky = () => action.run(async () => {
@@ -172,14 +182,14 @@ export function Panel() {
 
   let greeting;
   if (data.open) greeting = 'Sign-off is still open. The list is final at 8 AM.';
-  else if (!rest.length) greeting = 'Amazing! Everyone finished.';
+  else if (allDone) greeting = 'Amazing! Everyone finished.';
   else if (done.length >= rest.length) greeting = `Well done! ${done.length} children finished their homework.`;
   else greeting = 'Let’s do better tomorrow!';
 
   return (
     <div className="panel">
       <header className="panel-top">
-        <Link to={`/class/${id}`} className="brand">← <b>easyStudy</b></Link>
+        {device ? <span className="brand"><b>easyStudy</b></span> : <Link to={`/class/${id}`} className="brand">← <b>easyStudy</b></Link>}
         <div className="row">
           <button type="button" className="btn ghost-light" disabled={!data.previousDay} onClick={() => goTo(data.previousDay)}>← Previous day</button>
           <button type="button" className="btn ghost-light" disabled={!data.nextDay} onClick={() => goTo(data.nextDay)}>Next day →</button>
@@ -206,20 +216,27 @@ export function Panel() {
             <h2>Homework done <b>{done.length}</b></h2>
             <ul className="names">{done.map((s) => <li key={s.id} className="done"><button type="button" onClick={() => praise(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
           </section>
-          {showRest && (
+          {showRest && rest.length > 0 && (
             <section>
               <h2>Still to finish <b>{rest.length}</b></h2>
               <ul className="names">{rest.map((s) => (
-                <li key={s.id} className={s.status}><button type="button" onClick={() => giveActivity(s)}><i>{s.rollNo}</i>{s.name}<small>{STATUS[s.status][1]}</small></button></li>
+                <li key={s.id} className={s.status}><button type="button" onClick={() => giveActivity(s)}><i>{s.rollNo}</i>{s.name}</button></li>
               ))}</ul>
-              {rest.length > 0 && <p>Tap a name for a fun activity</p>}
+              <p>Tap a name for a fun activity</p>
+            </section>
+          )}
+          {showRest && unsigned.length > 0 && (
+            <section>
+              <h2>Sign missing <b>{unsigned.length}</b></h2>
+              <ul className="names">{unsigned.map((s) => <li key={s.id} className="unsigned"><button type="button" onClick={() => askNotebook(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
+              <p>The homework may be done. Show your notebook to your teacher.</p>
             </section>
           )}
           {excused.length > 0 && <p>Excused: {excused.map((s) => s.name).join(', ')}</p>}
           <div className="dock">
             <div className="panel-actions">
               <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>Lucky check</button>
-              {rest.length > 0 && <button type="button" className="btn light big" onClick={() => (showRest ? setShowRest(false) : readRest())}>{showRest ? 'Hide the rest' : 'Show the rest'}</button>}
+              {!allDone && <button type="button" className="btn light big" disabled={data.open} onClick={() => (showRest ? setShowRest(false) : readRest())}>{showRest ? 'Hide the rest' : 'Show the rest'}</button>}
               <button type="button" className="btn light big" onClick={() => tell('joke')}>Joke</button>
             </div>
             <form className="ask" onSubmit={send}>

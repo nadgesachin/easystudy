@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { api } from '../api.js';
+import { dayName } from '../lang.jsx';
+import { Dialog, ErrorNote, Loading, MARKS, REASONS, StatusTag, useAction, useLoad } from '../ui.jsx';
+
+const DAY_MARKS = [['verified', 'Notebook checked'], ['not_done', 'Not done'], ['excused', 'Absent or excused']];
+
+/** The morning round: one row per child, one tap for the whole day. Children who need a look come first. */
+export function CheckTab({ id, onChange }) {
+  const [day, setDay] = useState(null);
+  const [all, setAll] = useState(false);
+  const [one, setOne] = useState(null);
+  const { data, error, reload } = useLoad(`/classes/${id}/check${day ? `?day=${day}` : ''}`);
+  const action = useAction();
+  if (!data) return <Loading error={error} />;
+  if (!data.day) return <p>No homework yet. Once you give some, you check it here.</p>;
+
+  const mine = data.homework.filter((h) => h.canChange);
+  const mineOf = (s) => s.items.filter((i) => mine.some((h) => h.id === i.homeworkId));
+  const markOf = (s) => {
+    const marks = new Set(mineOf(s).map((i) => i.mark));
+    return marks.size === 1 ? [...marks][0] : null;
+  };
+  // A row stays in place after a tap, so the next child does not jump under the finger.
+  const needsLook = (s) => s.status === 'unsigned' || s.status === 'not_done' || mineOf(s).some((i) => i.mark || i.via === 'diary');
+  const shown = all ? data.students : data.students.filter(needsLook);
+  const save = (path, body) => action.run(async () => { await api.put(path, body); await reload(); onChange(); });
+  const markDay = (s, mark) => save(`/classes/${id}/check/${s.id}`, { day: data.day, mark });
+  const count = (status) => data.students.filter((s) => s.status === status).length;
+  const detail = one && data.students.find((s) => s.id === one);
+
+  return (
+    <section className="card stack">
+      <div className="row between">
+        <h2>{dayName(data.day)}</h2>
+        <div className="row">
+          <button type="button" className="btn outline small" disabled={!data.previousDay} onClick={() => setDay(data.previousDay)}>← Earlier</button>
+          <button type="button" className="btn outline small" disabled={!data.nextDay} onClick={() => setDay(data.nextDay)}>Later →</button>
+        </div>
+      </div>
+      <p>{data.homework.map((h) => `${h.subject}: ${h.title}`).join('. ')}</p>
+      {data.open && <p className="hint">Parents can still sign for this day, so answers may change.</p>}
+      <p className="counts"><span className="tag done">{count('done')} done</span><span className="tag not_done">{count('not_done')} not done</span><span className="tag unsigned">{count('unsigned')} without a sign</span><span className="tag">{count('excused')} excused</span></p>
+      <ErrorNote>{action.error?.message}</ErrorNote>
+      <div className="row"><button type="button" className="btn outline small" aria-pressed={!all} onClick={() => setAll(false)}>To look at</button><button type="button" className="btn outline small" aria-pressed={all} onClick={() => setAll(true)}>Whole class</button></div>
+      {!shown.length && <p className="success">Every child’s homework is done and signed.</p>}
+      <ul className="check-list">{shown.map((s) => (
+        <li key={s.id}>
+          <div className="who">
+            <b>{s.rollNo}. {s.name}</b>
+            <StatusTag status={s.status} />
+            {!s.phone && <span className="tag">No phone: look in the diary</span>}
+          </div>
+          <div className="subjects">{s.items.map((i) => {
+            const h = data.homework.find((x) => x.id === i.homeworkId);
+            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => setOne(s.id)}>{h.subject}{i.reason === 'not_understood' && ' ?'}</button>;
+          })}</div>
+          {mine.length > 0 && <div className="marks">
+            {DAY_MARKS.map(([value, name]) => <button type="button" key={value} aria-pressed={markOf(s) === value} disabled={action.busy} onClick={() => markDay(s, markOf(s) === value ? null : value)}>{name}</button>)}
+            {(s.status === 'unsigned' || mineOf(s).some((i) => i.via === 'diary')) && (
+              <button type="button" aria-pressed={mineOf(s).every((i) => i.via === 'diary')} disabled={action.busy} onClick={() => markDay(s, mineOf(s).every((i) => i.via === 'diary') ? null : 'diary')}>Signed in diary</button>
+            )}
+          </div>}
+        </li>
+      ))}</ul>
+      {detail && (
+        <Dialog title={detail.name} onClose={() => setOne(null)}>
+          {detail.items.map((i) => {
+            const h = data.homework.find((x) => x.id === i.homeworkId);
+            return (
+              <div key={h.id} className="one-subject">
+                <p><b>{h.subject}</b> {h.title} {i.reason && <small>Parent says: {REASONS[i.reason][1]}</small>}</p>
+                <div className="marks">{MARKS.map(([value, name]) => {
+                  const on = value === 'diary' ? i.via === 'diary' : i.mark === value;
+                  return <button type="button" key={value} aria-pressed={on} disabled={!h.canChange || action.busy} onClick={() => save(`/homework/${h.id}/marks/${detail.id}`, { mark: on ? null : value })}>{name}</button>;
+                })}</div>
+              </div>
+            );
+          })}
+          <ErrorNote>{action.error?.message}</ErrorNote>
+        </Dialog>
+      )}
+    </section>
+  );
+}

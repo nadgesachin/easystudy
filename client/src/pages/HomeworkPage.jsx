@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { dayName, timeText } from '../lang.jsx';
-import { Dialog, ErrorNote, Loading, REASONS, StaffPage, StatusTag, useAction, useLoad } from '../ui.jsx';
+import { Dialog, ErrorNote, Field, Loading, MARKS, REASONS, StaffPage, StatusTag, useAction, useLoad } from '../ui.jsx';
 
 const ANSWER = { self: 'Did it alone', helped: 'Did it with help' };
-const MARKS = [['verified', 'Copy checked'], ['not_done', 'Not done'], ['excused', 'Excuse'], ['diary', 'Signed in diary']];
 
 function parentSays(s) {
   if (!s.answer) return 'No answer yet';
@@ -18,6 +17,7 @@ export function HomeworkPage() {
   const { id } = useParams();
   const { data, error, reload } = useLoad(`/homework/${id}`);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const action = useAction();
   const navigate = useNavigate();
   if (!data) return <Loading error={error} signIn="/staff" />;
@@ -26,29 +26,51 @@ export function HomeworkPage() {
     await reload();
   });
   const remove = () => action.run(async () => { await api.del(`/homework/${id}`); navigate(-1); });
-  const canDelete = data.students.every((s) => !s.answer && !s.mark);
+  const untouched = data.canChange && data.students.every((s) => !s.answer && !s.mark);
   return (
-    <StaffPage title={`${data.subject}: ${data.title}`} actions={canDelete && <button type="button" className="btn outline" onClick={() => setDeleting(true)}>Delete</button>}>
+    <StaffPage title={`${data.subject}: ${data.title}`} back={`/class/${data.classId}`} actions={untouched && <>{data.open && <button type="button" className="btn outline" onClick={() => setEditing(true)}>Change</button>}<button type="button" className="btn outline" onClick={() => setDeleting(true)}>Delete</button></>}>
       <p>Due {dayName(data.dueOn)}. {data.open ? 'Parents can still sign.' : 'Sign-off has closed.'} {data.file && <a href={`/api/files/${data.file}`} target="_blank" rel="noreferrer">Open the attached file</a>}</p>
       {data.details && <p className="details">{data.details}</p>}
-      <p className="hint">Your check is final. If you mark a child here, it replaces the parent’s answer everywhere.</p>
+      <p className="hint">{data.canChange ? 'Your check is final. If you mark a child here, it replaces the parent’s answer everywhere.' : 'Another teacher gave this homework, so only they and the class teacher can check it.'}</p>
       <ErrorNote>{action.error?.message}</ErrorNote>
-      <div className="scroll"><table className="roster">
+      <div className="card scroll"><table className="roster">
         <thead><tr><th className="num">Roll</th><th>Student</th><th>Status</th><th>Parent says</th><th>Your check</th></tr></thead>
         <tbody>{data.students.map((s) => (
           <tr key={s.id}>
             <td className="num">{s.rollNo}</td><td><b>{s.name}</b></td><td><StatusTag status={s.status} /></td><td>{parentSays(s)}</td>
             <td><div className="marks">{MARKS.map(([value, name]) => {
               const on = value === 'diary' ? s.via === 'diary' : s.mark === value;
-              return <button type="button" key={value} aria-pressed={on} disabled={action.busy || (value === 'diary' && on)} onClick={() => mark(s, on ? null : value)}>{name}</button>;
+              return <button type="button" key={value} aria-pressed={on} disabled={!data.canChange || action.busy} onClick={() => mark(s, on ? null : value)}>{name}</button>;
             })}</div></td>
           </tr>
         ))}</tbody>
       </table></div>
+      {editing && <EditHomework data={data} onClose={() => setEditing(false)} onSaved={reload} />}
       {deleting && <Dialog title="Delete this homework?" onClose={() => setDeleting(false)}>
         <p>Parents will no longer see it. This cannot be undone.</p>
         <button type="button" className="btn danger" disabled={action.busy} onClick={remove}>Delete homework</button>
       </Dialog>}
     </StaffPage>
+  );
+}
+
+function EditHomework({ data, onClose, onSaved }) {
+  const { busy, error, run } = useAction();
+  const submit = (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    run(async () => { await api.put(`/homework/${data.id}`, values); await onSaved(); onClose(); });
+  };
+  return (
+    <Dialog title="Change homework" onClose={onClose}>
+      <form onSubmit={submit}>
+        <Field label="Subject"><input name="subject" required maxLength="40" defaultValue={data.subject} /></Field>
+        <Field label="Homework"><input name="title" required maxLength="140" defaultValue={data.title} /></Field>
+        <Field label="More details (optional)"><textarea name="details" rows="3" maxLength="2000" defaultValue={data.details} /></Field>
+        <Field label="Due on"><input name="dueOn" type="date" required defaultValue={data.dueOn} /></Field>
+        <ErrorNote>{error?.message}</ErrorNote>
+        <button className="btn primary" disabled={busy}>Save</button>
+      </form>
+    </Dialog>
   );
 }

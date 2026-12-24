@@ -30,6 +30,7 @@ export const School = model('School', new Schema({
   block: text(100),
   district: text(40),
   source: text(40, { default: 'manual' }),
+  holidays: [{ _id: false, day: String, name: text(60) }],
 }, { timestamps: true }));
 
 /** Keys the server made for itself, see setup.js. */
@@ -54,7 +55,11 @@ const classRoom = new Schema({
   school: ref('School', { required: true, index: true }),
   grade: text(20, { required: true }),
   section: text(10, { required: true }),
+  // The class teacher runs the class. Subject teachers give and check homework in it.
   teacher: ref('User', { index: true }),
+  subjects: [{ _id: false, name: text(40, { required: true }), teacher: ref('User') }],
+  // Classroom screens connected with a code. They open the panel of this class and nothing else.
+  panels: [{ _id: false, key: String, addedAt: Date }],
   goal: {
     target: { type: Number, min: 1, max: 100, default: 80 },
     reward: text(120, { default: DEFAULT_REWARD }),
@@ -114,9 +119,28 @@ const homework = new Schema({
   assignedOn: { type: String, required: true },
   dueOn: { type: String, required: true },
   file: ref('HomeworkFile'),
+  by: ref('User'),
 }, { timestamps: true });
 homework.index({ classroom: 1, dueOn: 1 });
 export const Homework = model('Homework', homework);
+
+/** A message to the parents of a class, or of one child. */
+const notice = new Schema({
+  classroom: ref('ClassRoom', { required: true }),
+  student: ref('Student'),
+  text: text(500, { required: true }),
+  by: text(80),
+}, { timestamps: true });
+notice.index({ classroom: 1, createdAt: -1 });
+export const Notice = model('Notice', notice);
+
+/** A classroom screen that shows a code and waits for the teacher to type it. */
+export const Pairing = model('Pairing', new Schema({
+  code: { type: String, required: true, unique: true },
+  secretHash: { type: String, required: true, index: true },
+  classroom: ref('ClassRoom'),
+  expiresAt: { type: Date, required: true, expires: 0 },
+}));
 
 export const ANSWERS = ['self', 'helped', 'not_done'];
 export const REASONS = ['not_understood', 'ill', 'away', 'other'];

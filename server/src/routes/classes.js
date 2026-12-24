@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config.js';
-import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Parent, RELATIONS, SignOff, STAFF, Student } from '../models.js';
-import { bad, classFilter, HttpError, id, isObject, need, notFound, ownClass, str } from '../http.js';
+import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Notice, Pairing, Parent, RELATIONS, School, SignOff, STAFF, Student } from '../models.js';
+import { bad, classFilter, HttpError, id, isObject, managedClass, managesClass, need, notFound, ownClass, str } from '../http.js';
+import { tellParents } from '../reminder.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
-import { chatOn } from '../bot.js';
 import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -14,7 +15,6 @@ export const hashToken = (token) => createHash('sha256').update(token).digest('h
 export const classes = Router();
 classes.use(need(...STAFF));
 
-const LUCKY_COUNT = 3;
 const FILE_TYPES = {
   'application/pdf': (b) => b.subarray(0, 5).toString('latin1') === '%PDF-',
   'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8,
@@ -27,27 +27,50 @@ const person = (s) => ({ id: s._id, name: s.name, rollNo: s.rollNo });
 async function ownHomework(req, homeworkId) {
   const homework = await Homework.findById(id(homeworkId));
   if (!homework) throw notFound('Homework not found');
-  await ownClass(req, homework.classroom);
+  return { homework, room: await ownClass(req, homework.classroom) };
+}
+
+/** A subject teacher changes and checks only the homework they gave. */
+const mayChange = (user, room, homework) => managesClass(user, room) || user._id.equals(homework.by);
+
+async function changeableHomework(req, homeworkId) {
+  const { homework, room } = await ownHomework(req, homeworkId);
+  if (!mayChange(req.user, room, homework)) throw new HttpError(403, 'other_teacher', 'Another teacher gave this homework');
   return homework;
 }
 
 classes.get('/classes', async (req, res) => {
   const rooms = await ClassRoom.find(classFilter(req.user)).sort('grade section').populate('school', 'name');
-  res.json(rooms.map((r) => ({ id: r.id, name: className(r), school: r.school.name })));
+  res.json(rooms.map((r) => ({
+    id: r.id, name: className(r), school: r.school.name,
+    subjects: managesClass(req.user, r) ? [] : r.subjects.filter((s) => req.user._id.equals(s.teacher)).map((s) => s.name),
+  })));
 });
 
 classes.get('/classes/:id', async (req, res) => {
   const room = await ownClass(req, req.params.id);
-  const [goal, alerts] = await Promise.all([weekGoal(room, today()), missedAlerts(room._id)]);
+  const manages = managesClass(req.user, room);
+  const now = today();
+  const holidays = ((await School.findById(room.school._id).select('holidays').lean()).holidays ?? []).filter((h) => h.day >= now);
+  const nextDue = nextSchoolDay(now, holidays.map((h) => h.day));
+  const students = (await Student.find({ classroom: room._id }).select('_id').lean()).map((s) => s._id);
+  const [goal, alerts, checkDay, given, phones] = await Promise.all([
+    weekGoal(room, now), manages ? missedAlerts(room._id) : [], lastDueDay(room._id),
+    Homework.countDocuments({ classroom: room._id, dueOn: nextDue }),
+    Parent.distinct('students', { students: { $in: students }, 'passkeys.0': { $exists: true } }),
+  ]);
+  const mine = room.subjects.filter((s) => manages || req.user._id.equals(s.teacher)).map((s) => s.name);
   res.json({
-    id: room.id, name: className(room), school: room.school.name,
-    today: today(), nextDue: nextSchoolDay(today()), cutoff: config.cutoff,
+    id: room.id, name: className(room), school: room.school.name, manages, subjects: [...new Set(mine)],
+    today: now, nextDue, holidays, cutoff: config.cutoff,
     goal, activities: room.activities, alerts,
+    students: students.length, registered: students.filter((s) => phones.some((p) => p.equals(s))).length,
+    panels: room.panels.length, given, toCheck: checkDay ? await leftToCheck(room, checkDay, req.user) : null,
   });
 });
 
 classes.put('/classes/:id/settings', async (req, res) => {
-  const room = await ownClass(req, req.params.id);
+  const room = await managedClass(req, req.params.id);
   const target = Number(req.body.target);
   if (!Number.isInteger(target) || target < 1 || target > 100) throw bad('Goal must be from 1 to 100');
   if (!Array.isArray(req.body.activities)) throw bad('Activities are missing');
@@ -62,7 +85,7 @@ classes.put('/classes/:id/settings', async (req, res) => {
 /* Students and parents */
 
 classes.get('/classes/:id/students', async (req, res) => {
-  const room = await ownClass(req, req.params.id);
+  const room = await managedClass(req, req.params.id);
   const students = await Student.find({ classroom: room._id }).sort('rollNo').lean();
   const parents = await Parent.find({ students: { $in: students.map((s) => s._id) } }).lean();
   res.json(students.map((s) => ({
@@ -74,7 +97,7 @@ classes.get('/classes/:id/students', async (req, res) => {
 });
 
 classes.post('/classes/:id/students', async (req, res) => {
-  const room = await ownClass(req, req.params.id);
+  const room = await managedClass(req, req.params.id);
   const student = await Student.create({
     classroom: room._id, name: str(req.body.name, 'Name', { max: 80 }), rollNo: Number(req.body.rollNo),
   });
@@ -85,7 +108,7 @@ const MAX_ROWS = 150;
 
 /** A whole class at once. Sending the same list again adds only what is new. */
 classes.post('/classes/:id/students/import', async (req, res) => {
-  const room = await ownClass(req, req.params.id);
+  const room = await managedClass(req, req.params.id);
   const { students } = req.body;
   if (!Array.isArray(students) || !students.length) throw bad('The list is empty');
   if (students.length > MAX_ROWS) throw bad(`Add at most ${MAX_ROWS} students at a time`);
@@ -126,7 +149,7 @@ classes.post('/classes/:id/students/import', async (req, res) => {
 async function ownStudent(req, studentId) {
   const student = await Student.findById(id(studentId));
   if (!student) throw notFound('Student not found');
-  await ownClass(req, student.classroom);
+  await managedClass(req, student.classroom);
   return student;
 }
 
@@ -135,7 +158,7 @@ async function ownParent(req, parentId) {
   const parent = await Parent.findById(id(parentId)).populate('students', 'classroom');
   if (!parent) throw notFound('Parent not found');
   for (const s of parent.students) {
-    const allowed = await ownClass(req, s.classroom).catch(() => null);
+    const allowed = await managedClass(req, s.classroom).catch(() => null);
     if (allowed) return parent;
   }
   throw notFound('Parent not found');
@@ -191,6 +214,25 @@ classes.post('/parents/:id/invite', async (req, res) => {
   res.json({ url, qr: await QRCode.toDataURL(url, { width: 480, margin: 1 }), expiresAt });
 });
 
+/** Slips for a parents' meeting: a QR code for every child who has no registered parent yet. */
+classes.post('/classes/:id/invites', async (req, res) => {
+  const room = await managedClass(req, req.params.id);
+  const students = await Student.find({ classroom: room._id }).sort('rollNo').lean();
+  const parents = await Parent.find({ students: { $in: students.map((s) => s._id) } }).lean();
+  const expiresAt = new Date(Date.now() + config.inviteDays * 86400000);
+  const slips = [];
+  for (const s of students) {
+    const own = parents.filter((p) => p.students.some((x) => x.equals(s._id)));
+    if (own.some((p) => p.passkeys.length)) continue;
+    for (const p of own) {
+      const token = randomBytes(24).toString('base64url');
+      await Parent.updateOne({ _id: p._id }, { $set: { invite: { tokenHash: hashToken(token), expiresAt } } });
+      slips.push({ student: s.name, rollNo: s.rollNo, parent: p.name, relation: p.relation, svg: await QRCode.toString(`${config.origin}/join/${token}`, { type: 'svg', margin: 1 }) });
+    }
+  }
+  res.json({ className: className(room), school: room.school.name, expiresAt, slips, noParent: students.filter((s) => !parents.some((p) => p.students.some((x) => x.equals(s._id)))).map((s) => s.name) });
+});
+
 classes.delete('/parents/:id/passkeys', async (req, res) => {
   const parent = await ownParent(req, req.params.id);
   await Parent.updateOne({ _id: parent._id }, { $set: { passkeys: [], push: [] } });
@@ -229,6 +271,7 @@ classes.post('/classes/:id/homework', upload.single('file'), async (req, res) =>
     details: str(req.body.details, 'Details', { optional: true, max: 2000 }),
     assignedOn: today(),
     dueOn,
+    by: req.user._id,
   };
   if (req.file) {
     const looksRight = FILE_TYPES[req.file.mimetype];
@@ -246,16 +289,16 @@ classes.post('/classes/:id/homework', upload.single('file'), async (req, res) =>
 });
 
 classes.get('/homework/:id', async (req, res) => {
-  const homework = await ownHomework(req, req.params.id);
+  const { homework, room } = await ownHomework(req, req.params.id);
   const [students, signOffs] = await Promise.all([
     Student.find({ classroom: homework.classroom }).sort('rollNo').lean(),
     SignOff.find({ homework: homework._id }).populate('parent', 'name relation').lean(),
   ]);
   const byStudent = new Map(signOffs.map((s) => [String(s.student), s]));
   res.json({
-    id: homework.id, subject: homework.subject, title: homework.title, details: homework.details,
+    id: homework.id, classId: room.id, subject: homework.subject, title: homework.title, details: homework.details,
     assignedOn: homework.assignedOn, dueOn: homework.dueOn, file: homework.file ?? null,
-    open: isOpen(homework.dueOn), closesAt: closesAt(homework.dueOn),
+    canChange: mayChange(req.user, room, homework), open: isOpen(homework.dueOn), closesAt: closesAt(homework.dueOn),
     students: students.map((s) => {
       const so = byStudent.get(String(s._id));
       return {
@@ -268,7 +311,7 @@ classes.get('/homework/:id', async (req, res) => {
 });
 
 classes.delete('/homework/:id', async (req, res) => {
-  const homework = await ownHomework(req, req.params.id);
+  const homework = await changeableHomework(req, req.params.id);
   if (await SignOff.exists({ homework: homework._id })) {
     throw bad('Parents have already signed this homework, so it cannot be deleted', 'already_signed');
   }
@@ -277,89 +320,146 @@ classes.delete('/homework/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-// mark: verified | not_done | excused | diary (signed on paper) | null (clear the teacher's mark)
-classes.put('/homework/:id/marks/:studentId', async (req, res) => {
-  const homework = await ownHomework(req, req.params.id);
-  const student = await Student.findOne({ _id: id(req.params.studentId), classroom: homework.classroom });
-  if (!student) throw notFound('Student not found');
-  const { mark } = req.body;
-  const target = { homework: homework._id, student: student._id };
+/** mark: verified | not_done | excused | diary (signed on paper) | null (clear the teacher's mark) */
+async function setMark(homeworkId, studentId, mark) {
+  const target = { homework: homeworkId, student: studentId };
+  const now = new Date();
   if (mark === 'diary') {
-    const now = new Date();
     await SignOff.updateOne(target, {
       $set: { answer: 'self', via: 'diary', signedAt: now, markedAt: now },
       $unset: { teacherMark: 1, reason: 1, parent: 1, credentialId: 1 },
     }, { upsert: true });
   } else if (mark === null) {
     await SignOff.updateOne(target, { $unset: { teacherMark: 1, markedAt: 1 } });
+    // A paper sign is also the teacher's entry, so clearing takes it away too.
+    await SignOff.deleteOne({ ...target, via: 'diary' });
   } else if (MARKS.includes(mark)) {
-    await SignOff.updateOne(target, { $set: { teacherMark: mark, markedAt: new Date() } }, { upsert: true });
+    await SignOff.updateOne(target, { $set: { teacherMark: mark, markedAt: now } }, { upsert: true });
   } else {
     throw bad('Mark is not valid');
   }
-  res.json({ status: statusOf(await SignOff.findOne(target).lean()) });
-});
-
-/* Class panel */
-
-async function panelData(room, day) {
-  const { students, homework, status } = await classRecord(room._id, day, day);
-  const [lucky, goal] = await Promise.all([LuckyCheck.findOne({ classroom: room._id, day }).lean(), weekGoal(room, day)]);
-  const results = new Map((lucky?.picks ?? []).map((p) => [String(p.student), p.result ?? null]));
-  // Only name, roll number and status go to the screen the whole class can see.
-  const rows = students.map((s) => ({ ...person(s), status: dayStatus(homework.map((h) => status(h, s))) }));
-  return {
-    day, open: isOpen(day), className: className(room), school: room.school.name, goal, activities: room.activities,
-    homework: homework.map((h) => ({ id: h._id, subject: h.subject, title: h.title })),
-    students: rows,
-    lucky: lucky ? rows.filter((r) => results.has(String(r.id))).map((r) => ({ ...r, result: results.get(String(r.id)) })) : null,
-  };
 }
 
-classes.get('/classes/:id/panel', async (req, res) => {
+classes.put('/homework/:id/marks/:studentId', async (req, res) => {
+  const homework = await changeableHomework(req, req.params.id);
+  const student = await Student.findOne({ _id: id(req.params.studentId), classroom: homework.classroom });
+  if (!student) throw notFound('Student not found');
+  await setMark(homework._id, student._id, req.body.mark);
+  res.json({ status: statusOf(await SignOff.findOne({ homework: homework._id, student: student._id }).lean()) });
+});
+
+/** Before anyone has signed, a mistake can be corrected. After that, the signature belongs to this exact text. */
+classes.put('/homework/:id', async (req, res) => {
+  const homework = await changeableHomework(req, req.params.id);
+  if (await SignOff.exists({ homework: homework._id })) throw bad('Parents have already signed this homework, so it cannot be changed', 'already_signed');
+  const { dueOn } = req.body;
+  if (!isDay(dueOn) || !isOpen(dueOn)) throw bad('Due date must be a coming day');
+  homework.set({
+    subject: str(req.body.subject, 'Subject', { max: 40 }), title: str(req.body.title, 'Homework', { max: 140 }),
+    details: str(req.body.details, 'Details', { optional: true, max: 2000 }), dueOn,
+  });
+  await homework.save();
+  res.json({ ok: true });
+});
+
+/* Daily check: the whole class and all subjects of one day on one page */
+
+async function leftToCheck(room, day, user) {
+  const { students, homework, status } = await classRecord(room._id, day, day);
+  const mine = homework.filter((h) => mayChange(user, room, h));
+  const days = students.map((s) => dayStatus(mine.map((h) => status(h, s))));
+  return { day, open: isOpen(day), homework: mine.length, unsigned: days.filter((d) => d === 'unsigned').length, notDone: days.filter((d) => d === 'not_done').length };
+}
+
+classes.get('/classes/:id/check', async (req, res) => {
   const room = await ownClass(req, req.params.id);
   const asked = req.query.day;
   if (asked !== undefined && !isDay(asked)) throw bad('Day is not valid');
-  const day = asked ?? (await lastDueDay(room._id));
-  if (!day) return res.json({ day: null, className: className(room), school: room.school.name });
-  const [before, after] = await Promise.all([
+  const day = asked ?? await lastDueDay(room._id) ?? (await Homework.findOne({ classroom: room._id }).sort('dueOn').lean())?.dueOn;
+  if (!day) return res.json({ day: null });
+  const { students, homework, signOff, status } = await classRecord(room._id, day, day);
+  const [before, after, phones] = await Promise.all([
     lastDueDay(room._id, addDays(day, -1)),
-    Homework.findOne({ classroom: room._id, dueOn: { $gt: day, $lte: today() } }).sort('dueOn').lean(),
+    Homework.findOne({ classroom: room._id, dueOn: { $gt: day } }).sort('dueOn').lean(),
+    Parent.distinct('students', { students: { $in: students.map((s) => s._id) }, 'passkeys.0': { $exists: true } }),
   ]);
-  res.json({ ...(await panelData(room, day)), previousDay: before, nextDay: after?.dueOn ?? null, chat: chatOn() });
+  res.json({
+    day, open: isOpen(day), previousDay: before, nextDay: after?.dueOn ?? null,
+    homework: homework.map((h) => ({ id: h._id, subject: h.subject, title: h.title, canChange: mayChange(req.user, room, h) })),
+    students: students.map((s) => ({
+      ...person(s), phone: phones.some((p) => p.equals(s._id)), status: dayStatus(homework.map((h) => status(h, s))),
+      items: homework.map((h) => {
+        const so = signOff(h, s);
+        return { homeworkId: h._id, status: status(h, s), answer: so?.answer ?? null, reason: so?.reason ?? null, via: so?.via ?? null, mark: so?.teacherMark ?? null };
+      }),
+    })),
+  });
 });
 
-classes.post('/classes/:id/lucky', async (req, res) => {
+/** One tap for a child's whole day. Subjects of other teachers stay as they are. */
+classes.put('/classes/:id/check/:studentId', async (req, res) => {
   const room = await ownClass(req, req.params.id);
-  const { day } = req.body;
+  const { day, mark } = req.body;
   if (!isDay(day)) throw bad('Day is not valid');
-  if (isOpen(day)) throw bad('Lucky check opens after sign-off closes', 'still_open');
-  const pool = (await panelData(room, day)).students.filter((s) => s.status === 'done').map((s) => s.id);
-  if (!pool.length) throw bad('No one has finished homework for this day', 'no_one');
-  const picks = [];
-  while (picks.length < LUCKY_COUNT && pool.length) picks.push({ student: pool.splice(randomInt(pool.length), 1)[0] });
-  // $setOnInsert: pressing the button again shows the same names instead of re-rolling.
-  await LuckyCheck.updateOne({ classroom: room._id, day }, { $setOnInsert: { picks } }, { upsert: true });
-  res.json((await panelData(room, day)).lucky);
+  const student = await Student.findOne({ _id: id(req.params.studentId), classroom: room._id });
+  if (!student) throw notFound('Student not found');
+  const homework = (await Homework.find({ classroom: room._id, dueOn: day }).lean()).filter((h) => mayChange(req.user, room, h));
+  if (!homework.length) throw notFound('No homework for this day');
+  for (const h of homework) await setMark(h._id, student._id, mark);
+  res.json({ ok: true });
 });
 
-classes.put('/classes/:id/lucky/:studentId', async (req, res) => {
+/* Messages to parents */
+
+const NOTICE_DAYS = 30;
+
+classes.get('/classes/:id/notices', async (req, res) => {
   const room = await ownClass(req, req.params.id);
-  const { day, result } = req.body;
-  if (!isDay(day)) throw bad('Day is not valid');
-  if (!['passed', 'failed'].includes(result)) throw bad('Result is not valid');
-  const student = id(req.params.studentId);
-  const updated = await LuckyCheck.updateOne(
-    { classroom: room._id, day, 'picks.student': student },
-    { $set: { 'picks.$.result': result } },
-  );
-  if (!updated.matchedCount) throw notFound('This student was not picked');
-  const homework = await Homework.find({ classroom: room._id, dueOn: day }).lean();
-  const mark = result === 'passed' ? 'verified' : 'not_done';
-  // Leave subjects the teacher excused as they are.
-  await SignOff.updateMany(
-    { homework: { $in: homework.map((h) => h._id) }, student, teacherMark: { $ne: 'excused' } },
-    { $set: { teacherMark: mark, markedAt: new Date() } },
-  );
-  res.json(await panelData(room, day));
+  const [notices, students] = await Promise.all([
+    Notice.find({ classroom: room._id, createdAt: { $gt: new Date(Date.now() - NOTICE_DAYS * 86400000) } }).sort('-createdAt').limit(50).lean(),
+    Student.find({ classroom: room._id }).sort('rollNo').lean(),
+  ]);
+  const byId = new Map(students.map((s) => [String(s._id), s.name]));
+  res.json({
+    students: students.map(person),
+    notices: notices.map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, student: n.student ? byId.get(String(n.student)) ?? null : null })),
+  });
+});
+
+classes.post('/classes/:id/notices', async (req, res) => {
+  const room = await ownClass(req, req.params.id);
+  const { studentId } = req.body;
+  const students = await Student.find({ classroom: room._id, ...(studentId && { _id: id(studentId, 'student') }) }).select('_id').lean();
+  if (studentId && !students.length) throw notFound('Student not found');
+  const notice = await Notice.create({
+    classroom: room._id, student: studentId || undefined, text: str(req.body.text, 'Message', { max: 500 }), by: req.user.name,
+  });
+  // The teacher does not wait for 40 phones.
+  tellParents(students.map((s) => s._id)).catch((err) => console.error('Message round failed:', err.name));
+  res.status(201).json({ id: notice.id });
+});
+
+classes.delete('/classes/:id/notices/:noticeId', async (req, res) => {
+  const room = await ownClass(req, req.params.id);
+  const { deletedCount } = await Notice.deleteOne({ _id: id(req.params.noticeId), classroom: room._id });
+  if (!deletedCount) throw notFound('Message not found');
+  res.json({ ok: true });
+});
+
+/* Classroom screens */
+
+const codes = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.user.id, message: { code: 'too_many', message: 'Please wait a few minutes' } });
+
+classes.post('/classes/:id/panels', codes, async (req, res) => {
+  const room = await managedClass(req, req.params.id);
+  const code = str(req.body.code, 'Code', { max: 12 }).replace(/\D/g, '');
+  const { modifiedCount } = await Pairing.updateOne({ code, classroom: null, expiresAt: { $gt: new Date() } }, { $set: { classroom: room._id } });
+  if (!modifiedCount) throw bad('This code is wrong or too old. Look at the screen again.', 'wrong_code');
+  res.json({ ok: true });
+});
+
+classes.delete('/classes/:id/panels', async (req, res) => {
+  const room = await managedClass(req, req.params.id);
+  await ClassRoom.updateOne({ _id: room._id }, { $set: { panels: [] } });
+  res.json({ ok: true });
 });

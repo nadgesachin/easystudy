@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { dayName, errorText, LangButton, timeText, useLang } from '../lang.jsx';
 import { canSpeak, hush, say } from '../bot/speech.js';
 import { forgetPhone, Reminder } from '../Reminder.jsx';
-import { ErrorNote, Loading, Notebook, REASONS, useAction, useLoad } from '../ui.jsx';
+import { ErrorNote, Loading, Notebook, REASONS, StatusTag, useAction, useLoad } from '../ui.jsx';
 
 const ANSWERS = [
   ['self', 'खुद किया', 'Did it alone'],
@@ -63,9 +63,22 @@ function Child({ child, reload }) {
   return (
     <main>
       <div className="label name-label"><h1>{child.name}</h1><p>{t('कक्षा', 'Class')} {child.className}, {child.school}</p></div>
+      {child.notices.length > 0 && (
+        <section className="sheet">
+          <h2>{t('टीचर के मैसेज', 'Messages from the teacher')}</h2>
+          <Messages notices={child.notices.slice(0, 1)} child={child} />
+          {child.notices.length > 1 && <details><summary>{t('पुराने मैसेज', 'Older messages')} ({child.notices.length - 1})</summary><Messages notices={child.notices.slice(1)} child={child} /></details>}
+        </section>
+      )}
       {!child.days.length && <section className="sheet"><h2>{t('आज कोई होमवर्क नहीं है', 'No homework today')}</h2><p>{t('टीचर के होमवर्क देते ही यहाँ दिखेगा।', 'It will show here as soon as the teacher gives it.')}</p></section>}
       {child.days.map((day) => <Day key={day.dueOn} childId={child.id} day={day} reload={reload} />)}
       <Reminder />
+      {child.past.length > 0 && (
+        <section className="sheet">
+          <h2>{t('पिछले दिन', 'The last days')}</h2>
+          <ul className="past">{child.past.map((d) => <li key={d.dueOn}><span>{dayName(d.dueOn, lang)}</span><StatusTag status={d.status} t={t} /></li>)}</ul>
+        </section>
+      )}
       {child.pending.length > 0 && (
         <section className="sheet">
           <h2>{t('पुराना बाकी काम', 'Older unfinished work')}</h2>
@@ -74,6 +87,15 @@ function Child({ child, reload }) {
         </section>
       )}
     </main>
+  );
+}
+
+function Messages({ notices, child }) {
+  const { t, lang } = useLang();
+  return (
+    <ul className="notices">{notices.map((n) => (
+      <li key={n.id}><p>{n.text}</p><small>{n.by}, {timeText(n.at, lang)}{n.private && `. ${t(`सिर्फ़ ${child.name} के लिए`, `Only about ${child.name}`)}`}</small></li>
+    ))}</ul>
   );
 }
 

@@ -27,6 +27,12 @@ const LINES = {
     ['{name}, तुम्हारे लिए एक मज़ेदार काम। {activity}!', '{name}, here is something fun for you. {activity}!'],
     ['ढम ढम ढम! {name}, आज का मिशन है: {activity}!', 'Drum roll! {name}, your mission today: {activity}!'],
   ],
+  unsigned: [
+    ['इनकी डायरी पर साइन नहीं है। {names}। काम किया हो तो अपनी कॉपी टीचर को दिखाओ!', 'No sign from home for {names}. If you did the work, show your teacher your notebook!'],
+  ],
+  notebook: [
+    ['{name}, घर से साइन नहीं आया। अपनी कॉपी टीचर को दिखाओ, फिर तुम्हारा नाम भी चमकेगा!', '{name}, there is no sign from home. Show your teacher your notebook, then your name will shine too!'],
+  ],
   noRoll: [['इस रोल नंबर का कोई बच्चा नहीं मिला।', 'I could not find that roll number.']],
   lucky: [
     ['आज के लकी नाम हैं {names}। अपनी कॉपी दिखाओ!', 'Today’s lucky names are {names}. Show your notebooks!'],

@@ -82,3 +82,14 @@ export class Phone {
     });
   }
 }
+
+/** Registers this child's parent on a pretend phone and gives their signed-in session. */
+export async function parentAgent(app, teacher, student) {
+  const { body: list } = await teacher.get(`/api/classes/${student.classroom}/students`).expect(200);
+  const parent = list.find((s) => s.id === student.id).parents[0];
+  const token = (await teacher.post(`/api/parents/${parent.id}/invite`).expect(200)).body.url.split('/').pop();
+  const agent = app.client();
+  const { body } = await agent.post(`/api/invite/${token}/options`).send({ consent: true }).expect(200);
+  await agent.post(`/api/invite/${token}/verify`).send({ challengeId: body.challengeId, response: new Phone().register(body.options) }).expect(200);
+  return agent;
+}

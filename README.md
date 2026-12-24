@@ -16,7 +16,7 @@ The demo starts its own temporary MongoDB (downloaded the first time) and fills 
 | Teacher | teacher@demo.test | easystudy123 |
 | Admin | admin@demo.test | easystudy123 |
 
-To try the parent side on the same computer: sign in as teacher, open **Students and parents**, press **Show QR code**, then **Open the link on this device**. Touch ID or Windows Hello does the scan.
+To try the parent side on the same computer: sign in as teacher, open **Students**, press **Show QR code**, then **Open the link on this device**. Touch ID or Windows Hello does the scan.
 
 ## Run it with your own MongoDB
 
@@ -29,9 +29,12 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 ## Add a real class
 
 1. Main admin: press **School logins** to make one admin teacher login for every school. The login IDs and first passwords come as an Excel file, once; the server keeps only hashes. Never add that file to this repository.
-2. Admin teacher of the school: sign in, choose an own password, add the teachers, then add the classes. They reach their own school only.
-3. Teacher: open **Students and parents**, press **Add a class list** and paste the cells from Excel (Roll, Student, Mother, Father, Guardian). The same list can be sent again later; only new names are added.
-4. At a parents' meeting, show each parent their own QR code.
+2. Admin teacher of the school: choose an own password, then under **Teachers** paste all names at once (email optional) and download their logins. Add the classes, their class teachers, **Subject teachers** and the **Holidays**. They reach their own school only.
+3. Class teacher: open **Students**, press **Add a class list** and paste the cells from Excel (Roll, Student, Mother, Father, Guardian). The same list can be sent again later; only new names are added.
+4. At a parents' meeting, press **Print QR slips** and hand each parent their own slip, or show the QR codes one after another on the phone.
+5. On the smart panel open the portal, tap **This is a classroom screen**, and type the code it shows under **Settings** in the class on the teacher's phone. It then opens that class every day without a password and reaches nothing else.
+
+Every day the teacher gives the homework of all subjects in one form, and goes through **Daily check** in the morning. A child whose parent did not sign is shown as "Sign missing", never as "not done". Subject teachers give and check only their own homework; children, parents and settings belong to the class teacher.
 
 A child who leaves is removed with **Edit**, which also deletes their records.
 

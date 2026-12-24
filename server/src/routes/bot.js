@@ -1,21 +1,22 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { Homework, STAFF, Student } from '../models.js';
-import { bad, HttpError, isObject, need, ownClass, str } from '../http.js';
+import { bad, HttpError, isObject, need, str } from '../http.js';
 import { isDay } from '../dates.js';
 import { className } from '../status.js';
 import { askBot, chatOn } from '../bot.js';
+import { panelClass } from './panel.js';
 import { hideNames } from '../names.js';
 
 export const bot = Router();
 
 const perTeacher = rateLimit({
-  windowMs: 5 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.user.id,
+  windowMs: 5 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.user?.id ?? req.panel.id,
   message: { code: 'too_many', message: 'Please wait a few minutes' },
 });
 
-bot.post('/classes/:id/chat', need(...STAFF), perTeacher, async (req, res) => {
-  const room = await ownClass(req, req.params.id);
+bot.post('/classes/:id/chat', need(...STAFF, 'panel'), perTeacher, async (req, res) => {
+  const room = await panelClass(req);
   if (!chatOn()) throw new HttpError(503, 'chat_off', 'Chat is not set up yet');
   const said = str(req.body.text, 'Message', { max: 300 });
   const { day } = req.body;

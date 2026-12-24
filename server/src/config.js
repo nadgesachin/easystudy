@@ -1,13 +1,11 @@
 import 'dotenv/config';
 
 const production = process.env.NODE_ENV === 'production';
-const origin = process.env.APP_ORIGIN || 'http://localhost:5173';
+// Render gives its own address in RENDER_EXTERNAL_URL.
+const origin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
 
-if (production && !process.env.JWT_SECRET) {
-  throw new Error('JWT_SECRET must be set in production');
-}
 
-if (production && !process.env.APP_ORIGIN?.startsWith('https://')) {
+if (production && !origin.startsWith('https://')) {
   throw new Error('APP_ORIGIN must be the https:// address of the portal in production');
 }
 
@@ -16,17 +14,18 @@ export const config = {
   port: Number(process.env.PORT || 4000),
   // Empty = every device on the network can reach the server.
   host: process.env.HOST || undefined,
-  mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/easystudy',
+  mongoUri: process.env.MONGODB_URI || (production ? '' : 'mongodb://127.0.0.1:27017/easystudy'),
   // Optional: the DNH ICT portal's database, used only to read its school list.
   portalMongoUri: process.env.PORTAL_MONGODB_URI || '',
   portalDbName: process.env.PORTAL_DB_NAME || '', // only if the address does not name the database
-  jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-me',
+  jwtSecret: process.env.JWT_SECRET || (production ? '' : 'dev-only-secret-change-me'),
   // The address people open in the browser. Passkeys are tied to its host name,
   // so changing it later means every parent has to register again.
   origin,
   rpId: process.env.RP_ID || new URL(origin).hostname,
   // Sign-off for a day closes at this time (India time) on the due date.
   cutoff: process.env.SIGNOFF_CUTOFF || '08:00',
+  firstAdmin: { email: process.env.ADMIN_EMAIL || '', password: process.env.ADMIN_PASSWORD || '' },
   inviteDays: 7,
   // Parents who have not signed get one message a day in this window (India time).
   reminderTime: process.env.REMINDER_TIME || '19:30',

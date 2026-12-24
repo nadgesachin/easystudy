@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { config } from '../src/config.js';
+import { connect } from '../src/setup.js';
 import { User } from '../src/models.js';
 
 const [email, name = 'Admin'] = process.argv.slice(2);
@@ -10,7 +10,7 @@ if (!/^\S+@\S+\.\S+$/.test(email ?? '')) {
   console.error('Usage: npm run create-admin -- admin@school.example "Full Name"');
   process.exit(1);
 }
-await mongoose.connect(config.mongoUri);
+await connect();
 await User.init();
 if (await User.exists({ email: email.toLowerCase() })) {
   console.error('This email already has an account.');

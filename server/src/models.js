@@ -20,6 +20,9 @@ export const School = model('School', new Schema({
   source: text(40, { default: 'manual' }),
 }, { timestamps: true }));
 
+/** Keys the server made for itself, see setup.js. */
+export const Secret = model('Secret', new Schema({ _id: String, value: { type: Schema.Types.Mixed, required: true } }));
+
 export const User = model('User', new Schema({
   name: text(80, { required: true }),
   email: text(160, { required: true, unique: true, lowercase: true }),

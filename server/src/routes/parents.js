@@ -168,7 +168,7 @@ parents.post('/parent/reminder', need('parent'), async (req, res) => {
   const { endpoint, keys, lang } = req.body;
   if (typeof endpoint !== 'string' || endpoint.length > 1000 || !isPushAddress(endpoint) || !isObject(keys)) throw bad('This phone cannot get reminders');
   const phone = {
-    endpoint, lang: lang === 'en' ? 'en' : 'hi',
+    endpoint, lang: lang === 'hi' ? 'hi' : 'en',
     keys: { p256dh: str(keys.p256dh, 'Key', { max: 200 }), auth: str(keys.auth, 'Key', { max: 100 }) },
   };
   // One phone reminds one parent, even if someone else used it before.

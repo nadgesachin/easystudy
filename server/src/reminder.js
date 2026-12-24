@@ -39,7 +39,7 @@ export async function notify(parentId, phone, kind) {
   try {
     await transport.send(
       { endpoint: phone.endpoint, keys: { p256dh: phone.keys.p256dh, auth: phone.keys.auth } },
-      JSON.stringify(MESSAGES[kind][phone.lang === 'en' ? 'en' : 'hi']),
+      JSON.stringify(MESSAGES[kind][phone.lang === 'hi' ? 'hi' : 'en']),
       { vapidDetails: config.push, TTL: 3 * 3600, urgency: 'high', timeout: 10000 },
     );
     return true;

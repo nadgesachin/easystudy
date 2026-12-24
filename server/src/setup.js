@@ -3,7 +3,7 @@ import { generateVAPIDKeys } from 'web-push';
 import { randomBytes } from 'node:crypto';
 import { config } from './config.js';
 import { newPassword } from './http.js';
-import { School, Secret, User } from './models.js';
+import { ClassRoom, DEFAULT_ACTIVITIES, DEFAULT_REWARD, OLD_ACTIVITIES, OLD_REWARD, School, Secret, User } from './models.js';
 import { syncSchools } from './schools/source.js';
 
 export async function connect() {
@@ -28,6 +28,9 @@ async function keep(name, make) {
 /** On an empty database: the first admin, from ADMIN_EMAIL and ADMIN_PASSWORD, and the school list. */
 export async function firstStart() {
   await loadSecrets();
+  // Only untouched defaults; anything a teacher wrote stays.
+  await ClassRoom.updateMany({ activities: OLD_ACTIVITIES }, { $set: { activities: DEFAULT_ACTIVITIES } });
+  await ClassRoom.updateMany({ 'goal.reward': OLD_REWARD }, { $set: { 'goal.reward': DEFAULT_REWARD } });
   const { email, password } = config.firstAdmin;
   if (!await User.exists({ role: 'admin' })) {
     if (email && password) {

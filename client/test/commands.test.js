@@ -32,7 +32,10 @@ test('an activity can name a roll number', () => {
 test('praise can name a roll number', () => assert.deepEqual(understand('roll number 3 ki tareef karo'), { type: 'praise', rollNo: 3 }));
 
 test('lines fill their blanks and do not repeat at once', () => {
-  assert.ok(!line('done', 'hi', { n: 3, names: 'A, B' }).includes('{'));
+  const { hi, en } = line('done', { n: 3, names: 'A, B' });
+  assert.ok(![hi, en].some((words) => words.includes('{')));
+  assert.match(hi, /[\u0900-\u097f]/);
+  assert.doesNotMatch(en, /[\u0900-\u097f]/);
   const same = () => 0;
-  assert.notEqual(line('joke', 'hi', {}, same), line('joke', 'hi', {}, same));
+  assert.notEqual(line('joke', {}, same).en, line('joke', {}, same).en);
 });

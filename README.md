@@ -62,7 +62,7 @@ Parents turn it on from their homework page. At `REMINDER_TIME` (7:30 PM India t
 Copy Bhai reads the lists, praises, gives an activity from the teacher's list, runs the lucky check and tells jokes. The teacher can tap, type or speak: "kisne homework nahi kiya", "roll number 5 ko activity do", "lucky check", "chup".
 
 - Commands are in `client/src/bot/commands.js`, what it says is in `lines.js`, voice is in `speech.js`.
-- It uses the voices installed on the panel. Without a Hindi voice it only writes.
+- The screen is in English. The bot speaks Hindi or English, chosen with **Bot voice** on the panel. It uses the voices installed there; without one for that language it only writes.
 - Free chat works when `OPENROUTER_API_KEY` is set. The class list and the homework results are never sent. Names in the teacher's message are removed when they sound like a name on the class list, which can miss an unusual spelling.
 - Listening uses the browser's own speech service, which may send the sound to the browser maker's servers.
 

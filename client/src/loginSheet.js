@@ -10,7 +10,7 @@ export function loginRows(logins, site) {
 export async function saveLogins(logins) {
   // Loaded here because only the main admin ever needs it.
   const { default: writeExcelFile } = await import('write-excel-file/browser');
-  await writeExcelFile(loginRows(logins, `${window.location.origin}/staff`), {
+  await writeExcelFile(loginRows(logins, `${window.location.origin}/admin`), {
     sheet: 'School logins', columns: COLUMNS.map(([, width]) => ({ width })), stickyRowsCount: 1,
   }).toFile('easyStudy-school-logins.xlsx');
 }

@@ -48,11 +48,12 @@ const LINES = {
 
 const last = {};
 
-/** Picks a version other than last time's and fills in the {blanks}. */
-export function line(name, lang, values = {}, random = Math.random) {
+/** Picks a version other than last time's and fills in the {blanks}. Gives it in both languages: the panel shows English and may speak Hindi. */
+export function line(name, values = {}, random = Math.random) {
   const versions = LINES[name];
   let i = Math.floor(random() * versions.length);
   if (versions.length > 1 && i === last[name]) i = (i + 1) % versions.length;
   last[name] = i;
-  return versions[i][lang === 'hi' ? 0 : 1].replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
+  const [hi, en] = versions[i].map((words) => words.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ''));
+  return { hi, en };
 }

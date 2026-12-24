@@ -1,38 +1,38 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { LangButton, useLang } from '../lang.jsx';
 import { ErrorNote, Field, Loading, Notebook, PasswordForm, StaffPage, useAction, useLoad } from '../ui.jsx';
 
 export function Home() {
-  const { t } = useLang();
   return (
     <div className="cover">
-      <header className="cover-top"><b>easyStudy</b><LangButton /></header>
+      <header className="cover-top"><b>easyStudy</b></header>
       <main className="cover-main">
         <Notebook />
         <div className="label">
-          <h1>{t('होमवर्क डायरी', 'Homework diary')}</h1>
-          <p>{t('आप कौन हैं?', 'Who are you?')}</p>
-          <Link className="btn primary big" to="/parent">{t('मैं पेरेंट हूँ', 'I am a parent')}</Link>
-          <Link className="btn outline big" to="/staff">{t('मैं टीचर हूँ', 'I am a teacher')}</Link>
+          <h1>Homework diary</h1>
+          <p>Who are you?</p>
+          <Link className="btn primary big" to="/parent">I am a parent</Link>
+          <Link className="btn outline big" to="/staff">I am a teacher</Link>
+          <Link className="btn outline big" to="/admin">Admin login</Link>
         </div>
       </main>
     </div>
   );
 }
 
-export function StaffHome() {
+/** One sign-in for all staff. /admin only names it clearly for the main admin and the schools' admin teachers. */
+export function StaffHome({ admin = false }) {
   const { data, error, reload } = useLoad('/auth/me');
   if (!data) return <Loading error={error} />;
-  if (!data.staff) return <SignIn onDone={reload} />;
+  if (!data.staff) return <SignIn admin={admin} onDone={reload} />;
   if (data.staff.mustChangePassword) return <FirstPassword onDone={reload} />;
   if (data.staff.role === 'school') return <Navigate to={`/schools/${data.staff.school}`} replace />;
   if (data.staff.role === 'admin') return <Navigate to="/schools" replace />;
   return <MyClasses name={data.staff.name} />;
 }
 
-function SignIn({ onDone }) {
+function SignIn({ admin, onDone }) {
   const [form, setForm] = useState({ email: '', password: '' });
   const { busy, error, run } = useAction();
   const set = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -45,11 +45,13 @@ function SignIn({ onDone }) {
       <header className="cover-top"><Link to="/"><b>easyStudy</b></Link></header>
       <main className="cover-main">
         <form className="label" onSubmit={submit}>
-          <h1>Teacher sign in</h1>
+          <h1>{admin ? 'Admin sign in' : 'Teacher sign in'}</h1>
+          {admin && <p>For the main admin and the admin teacher of each school.</p>}
           <Field label="Email or login ID"><input name="email" type="email" autoComplete="username" required value={form.email} onChange={set} /></Field>
           <Field label="Password"><input name="password" type="password" autoComplete="current-password" required value={form.password} onChange={set} /></Field>
           <ErrorNote>{error?.message}</ErrorNote>
           <button className="btn primary big" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          <Link to={admin ? '/staff' : '/admin'}>{admin ? 'I am a teacher' : 'I am an admin'}</Link>
         </form>
       </main>
     </div>

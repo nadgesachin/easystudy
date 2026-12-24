@@ -5,12 +5,24 @@ const ref = (name, extra = {}) => ({ type: Schema.Types.ObjectId, ref: name, ...
 const text = (max, extra = {}) => ({ type: String, trim: true, maxlength: max, ...extra });
 
 export const DEFAULT_ACTIVITIES = [
+  'Recite a short poem to the class',
+  'You clean the board today',
+  'Tell a funny joke',
+  'Teach the class 5 new words and their meanings',
+  'Be the class librarian for today',
+];
+export const DEFAULT_REWARD = '15 minutes of games on Saturday';
+
+/** The first defaults, which were in Hindi. Classes that still have them get the English ones at start, see setup.js. */
+export const OLD_ACTIVITIES = [
   'क्लास को एक छोटी कविता सुनाओ',
   'आज बोर्ड साफ़ करने की ज़िम्मेदारी तुम्हारी',
   'एक मज़ेदार चुटकुला सुनाओ',
   '5 नए शब्द और उनके मतलब बताओ',
   'आज के लिए क्लास के लाइब्रेरियन बनो',
 ];
+
+export const OLD_REWARD = 'शनिवार को 15 मिनट खेल';
 
 export const School = model('School', new Schema({
   name: text(200, { required: true }),
@@ -45,7 +57,7 @@ const classRoom = new Schema({
   teacher: ref('User', { index: true }),
   goal: {
     target: { type: Number, min: 1, max: 100, default: 80 },
-    reward: text(120, { default: 'शनिवार को 15 मिनट खेल' }),
+    reward: text(120, { default: DEFAULT_REWARD }),
   },
   activities: { type: [text(120)], default: () => [...DEFAULT_ACTIVITIES] },
 }, { timestamps: true });

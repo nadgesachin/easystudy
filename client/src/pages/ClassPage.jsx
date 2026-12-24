@@ -88,7 +88,7 @@ function GiveHomework({ room, onClose, onSaved }) {
       <form onSubmit={submit}>
         <Field label="Subject">
           <input name="subject" required maxLength="40" list="subjects" />
-          <datalist id="subjects">{['गणित', 'हिंदी', 'English', 'पर्यावरण', 'ગુજરાતી'].map((s) => <option key={s} value={s} />)}</datalist>
+          <datalist id="subjects">{['Maths', 'Hindi', 'English', 'EVS', 'Gujarati'].map((s) => <option key={s} value={s} />)}</datalist>
         </Field>
         <Field label="Homework"><input name="title" required maxLength="140" placeholder="Page 42, questions 1 to 5" /></Field>
         <Field label="More details (optional)"><textarea name="details" rows="3" maxLength="2000" /></Field>

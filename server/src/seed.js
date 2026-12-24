@@ -12,8 +12,8 @@ const NAMES = ['Aarav Patel', 'Ananya Rathod', 'Bhavya Solanki', 'Chirag Desai',
   'Gauri Dhodi', 'Harsh Parmar', 'Isha Halpati', 'Jay Kokna', 'Kavya Joshi', 'Laksh Mahla', 'Meera Dubla',
   'Nikhil Thakar', 'Ojas Bhoya', 'Pooja Gavit', 'Rohan Kamli', 'Saanvi Nair', 'Tanvi Pawar', 'Yash Chauhan'];
 const WORK = {
-  गणित: ['पेज 42, सवाल 1 से 5', '7 और 8 का पहाड़ा लिखो', 'भाग के 6 सवाल', 'पेज 45, सवाल 2 से 8'],
-  हिंदी: ['"मेरा गाँव" पर 10 लाइन लिखो', 'पाठ 6 के कठिन शब्द', 'कविता याद करो', 'पाठ 7 के प्रश्न 1 से 4'],
+  Maths: ['Page 42, questions 1 to 5', 'Write the tables of 7 and 8', '6 division sums', 'Page 45, questions 2 to 8'],
+  Hindi: ['Write 10 lines on "My village"', 'Hard words of lesson 6', 'Learn the poem by heart', 'Lesson 7, questions 1 to 4'],
   English: ['Read lesson 5 and write 5 new words', 'Write 5 sentences about your school', 'Learn the poem', 'Exercise B, page 31'],
 };
 const SUBJECTS = Object.keys(WORK);

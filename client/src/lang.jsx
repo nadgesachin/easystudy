@@ -1,15 +1,17 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 
 const LangContext = createContext(null);
+// English unless this person chose Hindi. (An older version saved Hindi as "lang" without asking.)
+const KEY = 'chosen-lang';
 const saved = () => {
-  try { return localStorage.getItem('lang'); } catch { return null; }
+  try { return localStorage.getItem(KEY); } catch { return null; }
 };
 
 export function LangProvider({ children }) {
-  const [lang, setLang] = useState(saved() === 'en' ? 'en' : 'hi');
+  const [lang, setLang] = useState(saved() === 'hi' ? 'hi' : 'en');
   useEffect(() => {
     document.documentElement.lang = lang;
-    try { localStorage.setItem('lang', lang); } catch { /* private window: keep it for this visit only */ }
+    try { localStorage.setItem(KEY, lang); } catch { /* private window: keep it for this visit only */ }
   }, [lang]);
   const t = (hi, en) => (lang === 'hi' ? hi : en);
   return <LangContext.Provider value={{ lang, setLang, t }}>{children}</LangContext.Provider>;
@@ -21,7 +23,7 @@ export function LangButton() {
   const { lang, setLang } = useLang();
   return (
     <button type="button" className="btn ghost-light" onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')}>
-      {lang === 'hi' ? 'English' : 'हिंदी'}
+      {lang === 'hi' ? 'English' : 'Hindi'}
     </button>
   );
 }

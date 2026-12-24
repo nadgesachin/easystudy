@@ -13,6 +13,11 @@ const LINES = {
     ['शाबाश! {n} बच्चों ने होमवर्क पूरा किया। {names}। तालियाँ!', 'Well done! {n} children finished their homework. {names}. A big clap!'],
     ['आज के सितारे हैं {n}। {names}। वाह, मेरी तो जिल्द चमक गई!', 'Today we have {n} stars. {names}. Wow, my cover is shining!'],
   ],
+  praise: [
+    ['वाह {name}! तुम्हारी मेहनत देखकर मेरे पन्ने ताली बजा रहे हैं!', 'Wow {name}! My pages are clapping for your hard work!'],
+    ['शाबाश {name}! आज तो एक सुनहरा सितारा तुम्हारे नाम!', 'Well done {name}! A golden star for you today!'],
+    ['{name}, कमाल! ऐसे ही चमकते रहो!', '{name}, brilliant! Keep shining!'],
+  ],
   none: [['अभी इस लिस्ट में कोई नाम नहीं है। चलो, कल इसे भर देंगे!', 'No names on this list yet. Let’s fill it tomorrow!']],
   rest: [
     ['इनका काम अभी बाकी है। {names}। कोई बात नहीं, आज पूरा कर लेंगे!', 'These children still have work to finish. {names}. No problem, we will finish it today!'],

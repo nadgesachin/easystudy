@@ -34,6 +34,8 @@ export async function seed() {
   // Other apps also have collections called "schools" and "users". Never empty theirs.
   const { name } = mongoose.connection;
   if (!/^(easystudy|test)/.test(name)) throw new Error(`Refusing to erase database "${name}": its name must start with "easystudy"`);
+  // A database where real people have accounts is never emptied, whatever it is called.
+  if (await User.exists({ email: { $not: /@demo\.test$/ } })) throw new Error('Refusing to erase: this database has real accounts');
   const all = [Challenge, ClassRoom, Homework, HomeworkFile, LuckyCheck, Parent, School, SignOff, Student, User];
   await Promise.all(all.map((m) => m.deleteMany({})));
   await Promise.all(all.map((m) => m.init()));

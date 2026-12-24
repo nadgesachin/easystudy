@@ -77,6 +77,12 @@ export function Panel() {
     setActivity({ student, text });
     return tell('activity', { name: student.name.split(' ')[0], activity: text });
   };
+  const praise = (student) => tell('praise', { name: student.name.split(' ')[0] });
+  const praiseFor = (rollNo) => {
+    if (!rollNo) return done.length ? praise(done[Math.floor(Math.random() * done.length)]) : tell('none');
+    const student = data.students.find((s) => s.rollNo === rollNo);
+    return student ? praise(student) : tell('noRoll');
+  };
   const activityFor = (rollNo) => {
     if (rollNo) {
       const student = data.students.find((s) => s.rollNo === rollNo);
@@ -118,6 +124,7 @@ export function Panel() {
       case 'hideRest': return setShowRest(false);
       case 'lucky': return openLucky();
       case 'activity': return activityFor(command.rollNo);
+      case 'praise': return praiseFor(command.rollNo);
       case 'homework': return tell('homework', { work: data.homework.map((h) => `${h.subject}, ${h.title}`).join('. ') });
       case 'goal': return tell('goal', data.goal);
       case 'previous': return goTo(data.previousDay);
@@ -185,7 +192,7 @@ export function Panel() {
           <ErrorNote>{action.error && (action.error.code === 'no_one' ? t('अभी किसी का होमवर्क पूरा नहीं है', 'No one has finished yet') : action.error.message)}</ErrorNote>
           <section>
             <h2>{t('होमवर्क किया', 'Homework done')} <b>{done.length}</b></h2>
-            <ul className="names">{done.map((s) => <li key={s.id} className="done"><i>{s.rollNo}</i>{s.name}</li>)}</ul>
+            <ul className="names">{done.map((s) => <li key={s.id} className="done"><button type="button" onClick={() => praise(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
           </section>
           {showRest && (
             <section>

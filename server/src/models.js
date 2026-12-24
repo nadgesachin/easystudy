@@ -50,9 +50,11 @@ const student = new Schema({
 student.index({ classroom: 1, rollNo: 1 }, { unique: true });
 export const Student = model('Student', student);
 
+export const RELATIONS = ['mother', 'father', 'guardian'];
+
 const parent = new Schema({
   name: text(80, { required: true }),
-  relation: { type: String, enum: ['mother', 'father', 'guardian'], required: true },
+  relation: { type: String, enum: RELATIONS, required: true },
   students: [ref('Student')],
   invite: { tokenHash: String, expiresAt: Date },
   consentAt: Date,

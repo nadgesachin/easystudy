@@ -1,8 +1,11 @@
 {
   "name": "easystudy",
   "private": true,
+  "engines": { "node": "22.x" },
   "scripts": {
     "setup": "npm install --prefix server && npm install --prefix client && npm run build --prefix client",
+    "build:deploy": "npm ci --prefix server --omit=dev && npm ci --prefix client --include=dev && npm run build --prefix client",
+    "start": "npm start --prefix server",
     "demo": "npm run demo --prefix server",
     "test": "npm test --prefix server && npm test --prefix client",
     "dev:server": "npm run dev --prefix server",

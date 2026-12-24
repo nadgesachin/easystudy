@@ -1,0 +1,30 @@
+# One Render web service: it serves the app and the API together.
+services:
+  - type: web
+    name: easystudy
+    runtime: node
+    region: singapore # the nearest to India; cannot be changed later
+    plan: free # sleeps after 15 minutes, see "Before real parents use it" in README.md
+    buildCommand: npm run build:deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      # Render asks for these once, when the service is created.
+      - key: APP_ORIGIN # the final https:// address
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        sync: false
+      - key: PORTAL_MONGODB_URI
+        sync: false

@@ -91,7 +91,7 @@ dialog > * + * { margin-top: 14px; } dialog > header { display: flex; justify-co
 .bubble { position: relative; padding: 16px 20px; border-radius: 18px; background: #fff; color: var(--ink); font: 600 1.25em/1.3 var(--display); text-align: center; } .bubble::after { content: ''; position: absolute; left: 50%; bottom: -14px; border: 8px solid transparent; border-top-color: #fff; }
 .panel .notebook { width: min(100%, 17vw); min-width: 130px; }
 .panel main { display: flex; flex-direction: column; gap: 1.4vw; } .wide-label { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; padding: 18px 28px; } .panel h1 { font-size: clamp(30px, 3.2vw, 64px); } .panel h2 { font-size: 1.5em; margin-bottom: 10px; } .panel h2 b { margin-left: 8px; color: var(--yellow); }
-.names { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5em, 1fr)); gap: 10px; } .names li { border-radius: 12px; background: #fff; color: var(--ink); font-weight: 600; } .names li.done, .names button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 3em; padding: 6px 14px; line-height: 1.2; }
+.names { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5em, 1fr)); gap: 10px; } .names li { border-radius: 12px; background: #fff; color: var(--ink); font-weight: 600; } .names button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 3em; padding: 6px 14px; line-height: 1.2; }
 .names i { flex: none; display: grid; place-content: center; width: 2em; height: 2em; border-radius: 50%; font-style: normal; background: var(--good); color: #fff; } .names .not_done i, .names .unsigned i { background: var(--quiet); }
 .names button { flex-wrap: wrap; gap: 0 12px; border: 0; border-radius: 12px; background: none; font-weight: 600; text-align: left; cursor: pointer; } .names small { flex-basis: 100%; padding-left: calc(2em + 16px); font-size: .8em; }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: auto; } .panel .btn.big { min-height: 3em; padding-inline: 1.6em; font-size: 1.15em; } .panel dialog { font-size: 1.1em; }
@@ -115,3 +115,5 @@ dialog > * + * { margin-top: 14px; } dialog > header { display: flex; justify-co
 @keyframes talk { from { transform: scaleY(.35); } to { transform: scaleY(1.1); } }
 @keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .talking, .talking .mouth { animation: none; } }
+.preview { max-height: 260px; overflow: auto; }
+.hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; } label.btn { position: relative; } label.btn:focus-within { outline: 3px solid var(--yellow); outline-offset: 2px; }

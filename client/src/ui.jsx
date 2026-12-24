@@ -54,7 +54,30 @@ export function Dialog({ title, onClose, children, wide }) {
   );
 }
 
+function ChangePassword({ onClose }) {
+  const { busy, error, run } = useAction();
+  const [done, setDone] = useState(false);
+  const submit = (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    run(async () => { await api.post('/auth/password', values); setDone(true); });
+  };
+  return (
+    <Dialog title="Change password" onClose={onClose}>
+      {done ? <p role="status">Your password is changed. Other devices are signed out.</p> : (
+        <form onSubmit={submit}>
+          <Field label="Current password"><input name="current" type="password" autoComplete="current-password" required /></Field>
+          <Field label="New password" hint="At least 8 characters"><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
+          <ErrorNote>{error?.message}</ErrorNote>
+          <button className="btn primary" disabled={busy}>Change password</button>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
 export function StaffPage({ title, back, actions, children }) {
+  const [changing, setChanging] = useState(false);
   const signOut = async () => {
     await api.post('/auth/logout', { kind: 'staff' });
     window.location.assign('/staff');
@@ -63,12 +86,16 @@ export function StaffPage({ title, back, actions, children }) {
     <>
       <header className="topbar">
         <Link to={back ?? '/staff'} className="brand">{back ? '← ' : ''}<b>easyStudy</b></Link>
-        <button type="button" className="btn ghost-light" onClick={signOut}>Sign out</button>
+        <div className="row">
+          <button type="button" className="btn ghost-light" onClick={() => setChanging(true)}>Change password</button>
+          <button type="button" className="btn ghost-light" onClick={signOut}>Sign out</button>
+        </div>
       </header>
       <main className="page">
         <div className="page-head"><h1>{title}</h1><div className="row">{actions}</div></div>
         {children}
       </main>
+      {changing && <ChangePassword onClose={() => setChanging(false)} />}
     </>
   );
 }

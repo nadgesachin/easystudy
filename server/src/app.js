@@ -24,6 +24,7 @@ export function createApp() {
   const api = express.Router();
   api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   api.use('/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false }));
+  api.use('/auth/password', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   api.use((req, _res, next) => { req.body ??= {}; next(); });
   api.use(loadSession);
   api.get('/health', (_req, res) => res.json({ ok: true }));

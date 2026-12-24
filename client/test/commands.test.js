@@ -8,7 +8,8 @@ const cases = {
   rest: ['किसने होमवर्क नहीं किया?', 'kisne homework nahi kiya', "who didn't do homework", 'बाकी नाम दिखाओ', 'baki naam batao', 'Who did not do the homework'],
   hideRest: ['बाकी नाम छुपाओ', 'hide the names'],
   lucky: ['लकी चेक करो', 'lucky check', 'लकी नाम बताओ'],
-  activity: ['एक्टिविटी दो', 'give an activity', 'सज़ा क्या मिलेगी', 'punishment do'],
+  activity: ['एक्टिविटी दो', 'give an activity', 'सज़ा क्या मिलेगी', 'punishment do', 'एक्टिविटी बदलो'],
+  praise: ['आरव की तारीफ़ करो', 'roll number 3 ki tareef karo', 'शाबाशी दो', 'praise roll 4'],
   homework: ['आज होमवर्क क्या है', 'homework kya tha', 'read the homework'],
   goal: ['लक्ष्य कितना हुआ', 'what is the reward'],
   joke: ['एक चुटकुला सुनाओ', 'tell me a joke'],
@@ -27,6 +28,8 @@ test('an activity can name a roll number', () => {
   assert.deepEqual(understand('रोल नंबर 5 को एक्टिविटी दो'), { type: 'activity', rollNo: 5 });
   assert.deepEqual(understand('रोल नंबर १२ को एक्टिविटी दो'), { type: 'activity', rollNo: 12 });
 });
+
+test('praise can name a roll number', () => assert.deepEqual(understand('roll number 3 ki tareef karo'), { type: 'praise', rollNo: 3 }));
 
 test('lines fill their blanks and do not repeat at once', () => {
   assert.ok(!line('done', 'hi', { n: 3, names: 'A, B' }).includes('{'));

@@ -26,6 +26,14 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 
 `npm test` runs the server and client tests.
 
+## Add a real class
+
+1. Admin: open the school, add the teacher, then add the class.
+2. Teacher: open **Students and parents**, press **Add a class list** and paste the cells from Excel (Roll, Student, Mother, Father, Guardian). The same list can be sent again later; only new names are added.
+3. At a parents' meeting, show each parent their own QR code.
+
+A child who leaves is removed with **Edit**, which also deletes their records.
+
 ## School list
 
 `server/src/schools/source.js` is the only place that knows where schools come from. With `PORTAL_MONGODB_URI` set, it reads name, UDISE code, block and district from the DNH ICT portal's database and never writes there. Without it, the 48 school names in `dnh-list.json` (copied from that portal's code) are used. Refresh with **Update school list** on the admin page or `npm run sync-schools --prefix server`.
@@ -34,7 +42,10 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 
 - Passkeys need HTTPS and are tied to the domain. Choose the final domain first; if it changes, every parent registers again.
 - Set `NODE_ENV=production`, `JWT_SECRET`, `APP_ORIGIN` and `MONGODB_URI`. After `npm run setup`, `npm start --prefix server` serves the app and the API together.
-- Do not load the dummy data on the real database: its passwords are public. Create the first admin with `npm run create-admin --prefix server -- you@school.example "Your Name"`.
+- `render.yaml` sets up one Render service that serves everything. Push this folder to a Git repository, choose **New > Blueprint** on Render and fill in the values it asks for. Any other host with Node 22 works too: `npm run build:deploy`, then `npm start`.
+- Use a new, separate database for easyStudy, with its own user, and turn on backups.
+- Render's free plan sleeps after 15 minutes without visitors. Use a paid plan, or let a free uptime service open `/api/health` at 7:30 PM, or the evening reminder will not go out.
+- Do not load the dummy data on the real database: its passwords are public. Create the first admin from your own computer, with `MONGODB_URI` in `server/.env` set to the real database: `npm run create-admin --prefix server -- you@school.example "Your Name"`.
 - A phone's PIN also passes the scan, so a child who knows it can sign. The lucky check and the teacher's own mark are there for this.
 
 ## Evening reminder

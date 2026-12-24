@@ -3,8 +3,8 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { config } from '../config.js';
-import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Parent, SignOff, Student } from '../models.js';
-import { bad, id, need, notFound, ownClass, str } from '../http.js';
+import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Parent, RELATIONS, SignOff, Student } from '../models.js';
+import { bad, HttpError, id, isObject, need, notFound, ownClass, str } from '../http.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { chatOn } from '../bot.js';
 import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
@@ -82,6 +82,48 @@ classes.post('/classes/:id/students', async (req, res) => {
   res.status(201).json({ id: student.id });
 });
 
+const MAX_ROWS = 150;
+
+/** A whole class at once. Sending the same list again adds only what is new. */
+classes.post('/classes/:id/students/import', async (req, res) => {
+  const room = await ownClass(req, req.params.id);
+  const { students } = req.body;
+  if (!Array.isArray(students) || !students.length) throw bad('The list is empty');
+  if (students.length > MAX_ROWS) throw bad(`Add at most ${MAX_ROWS} students at a time`);
+  const rows = students.map((s) => {
+    if (!isObject(s) || !Number.isInteger(s.rollNo) || s.rollNo < 1 || s.rollNo > 999) throw bad('Roll numbers must be from 1 to 999');
+    return {
+      rollNo: s.rollNo,
+      name: str(s.name, 'Name', { max: 80 }),
+      parents: (Array.isArray(s.parents) ? s.parents : []).slice(0, 6).map((p) => {
+        if (!isObject(p) || !RELATIONS.includes(p.relation)) throw bad('Relation is not valid');
+        return { relation: p.relation, name: str(p.name, 'Name', { max: 80 }) };
+      }),
+    };
+  });
+  if (new Set(rows.map((r) => r.rollNo)).size !== rows.length) throw bad('A roll number is in the list twice');
+
+  const byRoll = new Map((await Student.find({ classroom: room._id }).lean()).map((s) => [s.rollNo, s]));
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const taken = rows.filter((r) => byRoll.has(r.rollNo) && !same(byRoll.get(r.rollNo).name, r.name));
+  // Nothing is saved, so a wrong list can never mix two children.
+  if (taken.length) {
+    throw new HttpError(409, 'roll_taken', `Nothing was saved. These roll numbers already belong to another child: ${taken.map((r) => r.rollNo).join(', ')}`);
+  }
+  const created = await Student.create(rows.filter((r) => !byRoll.has(r.rollNo)).map((r) => ({ classroom: room._id, name: r.name, rollNo: r.rollNo })), { ordered: true }) ?? [];
+  for (const s of created) byRoll.set(s.rollNo, s);
+  const ids = rows.map((r) => byRoll.get(r.rollNo)._id);
+  const known = await Parent.find({ students: { $in: ids } }).select('name relation students').lean();
+  const newParents = rows.flatMap((r) => {
+    const student = byRoll.get(r.rollNo)._id;
+    return r.parents
+      .filter((p) => !known.some((k) => k.relation === p.relation && same(k.name, p.name) && k.students.some((x) => x.equals(student))))
+      .map((p) => ({ ...p, students: [student] }));
+  });
+  await Parent.insertMany(newParents);
+  res.status(201).json({ students: created.length, parents: newParents.length });
+});
+
 async function ownStudent(req, studentId) {
   const student = await Student.findById(id(studentId));
   if (!student) throw notFound('Student not found');
@@ -99,6 +141,38 @@ async function ownParent(req, parentId) {
   }
   throw notFound('Parent not found');
 }
+
+classes.put('/students/:id', async (req, res) => {
+  const student = await ownStudent(req, req.params.id);
+  student.set({ name: str(req.body.name, 'Name', { max: 80 }), rollNo: Number(req.body.rollNo) });
+  await student.save();
+  res.json({ ok: true });
+});
+
+/** Takes the child off these parents. A parent with no child left is deleted with their phone. */
+async function unlinkParents(studentId, parentId) {
+  const parents = await Parent.find({ students: studentId, ...(parentId && { _id: parentId }) }).select('_id');
+  const ids = parents.map((p) => p._id);
+  await Parent.updateMany({ _id: { $in: ids } }, { $pull: { students: studentId } });
+  await Parent.deleteMany({ _id: { $in: ids }, students: { $size: 0 } });
+  return ids.length;
+}
+
+/** For a child who has left: removes everything the portal holds about them. */
+classes.delete('/students/:id', async (req, res) => {
+  const student = await ownStudent(req, req.params.id);
+  await SignOff.deleteMany({ student: student._id });
+  await LuckyCheck.updateMany({ classroom: student.classroom }, { $pull: { picks: { student: student._id } } });
+  await unlinkParents(student._id);
+  await Student.deleteOne({ _id: student._id });
+  res.json({ ok: true });
+});
+
+classes.delete('/students/:id/parents/:parentId', async (req, res) => {
+  const student = await ownStudent(req, req.params.id);
+  if (!await unlinkParents(student._id, id(req.params.parentId))) throw notFound('Parent not found');
+  res.json({ ok: true });
+});
 
 classes.post('/students/:id/parents', async (req, res) => {
   const student = await ownStudent(req, req.params.id);

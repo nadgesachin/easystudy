@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { readClassList, TEMPLATE } from '../classList.js';
 import { dayName, timeText } from '../lang.jsx';
 import { Dialog, ErrorNote, Field, Goal, Loading, StaffPage, useAction, useLoad } from '../ui.jsx';
 
@@ -105,6 +106,8 @@ function StudentsTab({ id }) {
   const [adding, setAdding] = useState(null); // 'student' or a student row
   const [qr, setQr] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [importing, setImporting] = useState(false);
   const action = useAction();
   if (!data) return <Loading error={error} />;
   const registered = data.filter((s) => s.parents.some((p) => p.registered)).length;
@@ -112,13 +115,14 @@ function StudentsTab({ id }) {
   const removePhone = () => action.run(async () => { await api.del(`/parents/${removing.id}/passkeys`); setRemoving(null); await reload(); });
   return (
     <section>
-      <div className="row between"><h2>{registered} of {data.length} children have a registered parent</h2><button type="button" className="btn primary" onClick={() => setAdding('student')}>Add student</button></div>
+      <div className="row between"><h2>{registered} of {data.length} children have a registered parent</h2><div className="row"><button type="button" className="btn outline" onClick={() => setImporting(true)}>Add a class list</button><button type="button" className="btn primary" onClick={() => setAdding('student')}>Add student</button></div></div>
+      {!data.length && <p>No students yet. Add the whole class at once from Excel, or one by one.</p>}
       <ErrorNote>{action.error?.message}</ErrorNote>
       <div className="scroll"><table>
         <thead><tr><th className="num">Roll</th><th>Student</th><th>Parents</th></tr></thead>
         <tbody>{data.map((s) => (
           <tr key={s.id}>
-            <td className="num">{s.rollNo}</td><td><b>{s.name}</b></td>
+            <td className="num">{s.rollNo}</td><td><b>{s.name}</b> <button type="button" className="btn quiet" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}>Edit</button></td>
             <td>
               {s.parents.map((p) => (
                 <div className="parent-row" key={p.id}>
@@ -134,6 +138,8 @@ function StudentsTab({ id }) {
         ))}</tbody>
       </table></div>
 
+      {importing && <ImportList classId={id} onClose={() => setImporting(false)} onSaved={reload} />}
+      {editing && <EditStudent student={editing} onClose={() => setEditing(null)} onSaved={reload} />}
       {adding && <AddPerson classId={id} student={adding === 'student' ? null : adding} nextRoll={Math.max(0, ...data.map((s) => s.rollNo)) + 1} onClose={() => setAdding(null)} onSaved={reload} />}
       {qr && (
         <Dialog title={`QR code for ${qr.parent.name}`} onClose={() => { setQr(null); reload(); }}>
@@ -150,6 +156,83 @@ function StudentsTab({ id }) {
         </Dialog>
       )}
     </section>
+  );
+}
+
+function ImportList({ classId, onClose, onSaved }) {
+  const [text, setText] = useState('');
+  const [saved, setSaved] = useState(null);
+  const { busy, error, run } = useAction();
+  const { students, problems } = useMemo(() => readClassList(text), [text]);
+  const pick = async (e) => { const file = e.target.files[0]; if (file) setText(await file.text()); };
+  const save = () => run(async () => { setSaved(await api.post(`/classes/${classId}/students/import`, { students })); await onSaved(); });
+  if (saved) {
+    return (
+      <Dialog title="Class list added" onClose={onClose}>
+        <p role="status">Students added: {saved.students}. Parents added: {saved.parents}.</p>
+        <p>Next, show each parent their QR code so they can register their own phone.</p>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog wide title="Add a class list" onClose={onClose}>
+      <p>Copy the cells from Excel or Google Sheets and paste them here. Columns: Roll, Student, Mother, Father, Guardian. Parent names can be empty.</p>
+      <div className="row">
+        <a className="btn outline" download="class-list.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`}>Download a sample file</a>
+        <label className="btn outline">Choose a CSV file<input className="hidden-file" type="file" accept=".csv,.tsv,.txt,text/csv" onChange={pick} /></label>
+      </div>
+      <Field label="Class list"><textarea rows="6" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Roll\tStudent\tMother\tFather'} /></Field>
+      {problems.length > 0 && <div className="error" role="alert">{problems.slice(0, 6).map((p) => <p key={p}>{p}</p>)}{problems.length > 6 && <p>and {problems.length - 6} more</p>}</div>}
+      {students.length > 0 && (
+        <div className="scroll preview"><table>
+          <thead><tr><th className="num">Roll</th><th>Student</th><th>Parents</th></tr></thead>
+          <tbody>{students.map((s, i) => <tr key={i}><td className="num">{s.rollNo || '?'}</td><td>{s.name || '?'}</td><td>{s.parents.map((p) => `${p.name} (${RELATIONS[p.relation]})`).join(', ')}</td></tr>)}</tbody>
+        </table></div>
+      )}
+      <ErrorNote>{error?.message}</ErrorNote>
+      <button type="button" className="btn primary" disabled={busy || !students.length || problems.length > 0} onClick={save}>{students.length > 1 ? `Add ${students.length} students` : 'Add to class'}</button>
+    </Dialog>
+  );
+}
+
+function EditStudent({ student, onClose, onSaved }) {
+  const { busy, error, run } = useAction();
+  const [sure, setSure] = useState(false);
+  const [parents, setParents] = useState(student.parents);
+  const submit = (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    run(async () => { await api.put(`/students/${student.id}`, values); await onSaved(); onClose(); });
+  };
+  const removeParent = (p) => run(async () => {
+    await api.del(`/students/${student.id}/parents/${p.id}`);
+    setParents((now) => now.filter((x) => x.id !== p.id));
+    await onSaved();
+  });
+  const removeStudent = () => run(async () => { await api.del(`/students/${student.id}`); await onSaved(); onClose(); });
+  return (
+    <Dialog title={sure ? `Remove ${student.name}?` : `Edit ${student.name}`} onClose={onClose}>
+      {sure ? (
+        <>
+          <p>All homework records of this child are deleted for ever, and parents without another child here are removed too.</p>
+          <ErrorNote>{error?.message}</ErrorNote>
+          <div className="row"><button type="button" className="btn danger" disabled={busy} onClick={removeStudent}>Remove student</button><button type="button" className="btn outline" onClick={() => setSure(false)}>Keep</button></div>
+        </>
+      ) : (
+        <>
+          <form onSubmit={submit}>
+            <Field label="Name"><input name="name" required maxLength="80" defaultValue={student.name} /></Field>
+            <Field label="Roll number"><input name="rollNo" type="number" min="1" max="999" required defaultValue={student.rollNo} /></Field>
+            <ErrorNote>{error?.code === 'duplicate' ? 'This roll number is already used' : error?.message}</ErrorNote>
+            <button className="btn primary" disabled={busy}>Save</button>
+          </form>
+          {parents.length > 0 && <ul className="plain">{parents.map((p) => (
+            <li key={p.id}><span>{p.name} <small>{RELATIONS[p.relation]}</small></span><button type="button" className="btn quiet" disabled={busy} onClick={() => removeParent(p)} aria-label={`Remove parent ${p.name}`}>Remove parent</button></li>
+          ))}</ul>}
+          <button type="button" className="btn quiet" onClick={() => setSure(true)}>This child has left the class</button>
+        </>
+      )}
+    </Dialog>
   );
 }
 
@@ -195,7 +278,7 @@ function SettingsTab({ room, reload }) {
     <form className="narrow" onSubmit={submit} onChange={() => setSaved(false)}>
       <Field label="Weekly class goal (% of homework done)"><input name="target" type="number" min="1" max="100" required defaultValue={room.goal.target} /></Field>
       <Field label="Reward when the class reaches it"><input name="reward" required maxLength="120" defaultValue={room.goal.reward} /></Field>
-      <Field label="Fun activities, one per line" hint="The panel, and later the bot, only picks from this list. Keep them kind: something a child can enjoy doing.">
+      <Field label="Fun activities, one per line" hint="The panel and the bot only pick from this list. Keep them kind: something a child can enjoy doing.">
         <textarea rows="7" value={activities} onChange={(e) => setActivities(e.target.value)} />
       </Field>
       <ErrorNote>{error?.message}</ErrorNote>

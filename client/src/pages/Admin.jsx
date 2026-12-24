@@ -52,6 +52,8 @@ export function SchoolPage() {
   const { id } = useParams();
   const { data, error, reload } = useLoad(`/admin/schools/${id}`);
   const [adding, setAdding] = useState(null);
+  const [resetting, setResetting] = useState(null);
+  const change = useAction();
   if (!data) return <Loading error={error} signIn="/staff" />;
   const save = (what) => async (values) => { await api.post(`/admin/schools/${id}/${what}`, values); await reload(); };
   return (
@@ -63,17 +65,28 @@ export function SchoolPage() {
       </>}
     >
       <p>{data.code}{data.block && `, ${data.block}`}</p>
+      <ErrorNote>{change.error?.message}</ErrorNote>
       <h2>Classes</h2>
       {data.classes.length ? (
         <div className="scroll"><table>
           <thead><tr><th>Class</th><th>Teacher</th><th className="num">Students</th></tr></thead>
           <tbody>{data.classes.map((c) => (
-            <tr key={c.id}><td><Link to={`/class/${c.id}`}>{c.name}</Link></td><td>{c.teacher?.name ?? 'No teacher'}</td><td className="num">{c.students}</td></tr>
+            <tr key={c.id}><td><Link to={`/class/${c.id}`}>{c.name}</Link></td><td>
+              <select aria-label={`Teacher of ${c.name}`} value={c.teacher?.id ?? ''} disabled={change.busy} onChange={(e) => change.run(async () => { await api.put(`/admin/classes/${c.id}/teacher`, { teacherId: e.target.value }); await reload(); })}>
+                {!c.teacher && <option value="">No teacher</option>}
+                {data.teachers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </td><td className="num">{c.students}</td></tr>
           ))}</tbody>
         </table></div>
       ) : <p>{data.teachers.length ? 'No classes yet.' : 'Add a teacher first, then add their class.'}</p>}
-      {data.teachers.length > 0 && <><h2>Teachers</h2><ul className="plain">{data.teachers.map((x) => <li key={x.id}>{x.name} <small>{x.email}</small></li>)}</ul></>}
+      {data.teachers.length > 0 && <><h2>Teachers</h2><ul className="plain">{data.teachers.map((x) => <li key={x.id}><span>{x.name} <small>{x.email}</small></span><button type="button" className="btn quiet" onClick={() => setResetting(x)}>Set new password</button></li>)}</ul></>}
 
+      {resetting && (
+        <AddForm title={`New password for ${resetting.name}`} onClose={() => setResetting(null)} onSave={(values) => api.put(`/admin/teachers/${resetting.id}/password`, values)} fields={
+          <Field label="New password" hint="At least 8 characters. Give it to the teacher in person. They are signed out everywhere."><input name="password" required minLength="8" autoComplete="off" /></Field>
+        } />
+      )}
       {adding === 'teacher' && (
         <AddForm title="Add teacher" onClose={() => setAdding(null)} onSave={save('teachers')} fields={<>
           <Field label="Name"><input name="name" required maxLength="80" /></Field>

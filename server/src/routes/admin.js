@@ -1,7 +1,6 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import { ClassRoom, School, Student, User } from '../models.js';
-import { bad, id, need, notFound, str } from '../http.js';
+import { bad, id, need, newPassword, notFound, str } from '../http.js';
 import { className } from '../status.js';
 import { syncSchools } from '../schools/source.js';
 
@@ -49,10 +48,8 @@ admin.post('/schools/:id/teachers', async (req, res) => {
   const name = str(req.body.name, 'Name', { max: 80 });
   const email = str(req.body.email, 'Email', { max: 160 }).toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) throw bad('Email is not valid');
-  const password = str(req.body.password, 'Password', { max: 72 });
-  if (password.length < 8) throw bad('Password needs at least 8 characters');
   const teacher = await User.create({
-    name, email, role: 'teacher', school: school._id, passwordHash: await bcrypt.hash(password, 10),
+    name, email, role: 'teacher', school: school._id, passwordHash: await newPassword(req.body.password),
   });
   res.status(201).json({ id: teacher.id });
 });
@@ -69,4 +66,23 @@ admin.post('/schools/:id/classes', async (req, res) => {
     section: str(req.body.section, 'Section', { max: 10 }).toUpperCase(),
   });
   res.status(201).json({ id: room.id });
+});
+
+/** For a teacher who forgot theirs. It also signs them out everywhere. */
+admin.put('/teachers/:id/password', async (req, res) => {
+  const teacher = await User.findOne({ _id: id(req.params.id), role: 'teacher' });
+  if (!teacher) throw notFound('Teacher not found');
+  teacher.passwordHash = await newPassword(req.body.password);
+  await teacher.save();
+  res.json({ ok: true });
+});
+
+admin.put('/classes/:id/teacher', async (req, res) => {
+  const room = await ClassRoom.findById(id(req.params.id));
+  if (!room) throw notFound('Class not found');
+  const teacher = await User.findOne({ _id: id(req.body.teacherId, 'teacher'), school: room.school, role: 'teacher' });
+  if (!teacher) throw bad('Choose a teacher from this school');
+  room.teacher = teacher._id;
+  await room.save();
+  res.json({ ok: true });
 });

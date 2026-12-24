@@ -18,7 +18,8 @@ const signIn = (res, parent, credentialId) =>
 
 /* Registration, from the QR code the teacher shows */
 
-const invited = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+// High enough for a parents' meeting where every phone is on the school's Wi-Fi.
+const invited = rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false });
 
 async function findInvite(token) {
   const parent = await Parent.findOne({

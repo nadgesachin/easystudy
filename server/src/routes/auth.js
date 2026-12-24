@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { User } from '../models.js';
-import { endSession, HttpError, startSession, str } from '../http.js';
+import { endSession, HttpError, need, newPassword, signInStaff, str } from '../http.js';
 
 export const auth = Router();
 
@@ -14,8 +14,17 @@ auth.post('/login', async (req, res) => {
   const user = await User.findOne({ email });
   const ok = await bcrypt.compare(password, user?.passwordHash ?? NO_USER_HASH);
   if (!user || !ok) throw new HttpError(401, 'wrong_login', 'Email or password is wrong');
-  startSession(res, 'staff', { sub: user.id }, 1);
+  signInStaff(res, user);
   res.json({ role: user.role, name: user.name });
+});
+
+auth.post('/password', need('teacher', 'admin'), async (req, res) => {
+  const current = str(req.body.current, 'Current password', { max: 200 });
+  if (!await bcrypt.compare(current, req.user.passwordHash)) throw new HttpError(400, 'wrong_password', 'The current password is wrong');
+  req.user.passwordHash = await newPassword(req.body.password);
+  await req.user.save();
+  signInStaff(res, req.user);
+  res.json({ ok: true });
 });
 
 auth.post('/logout', (req, res) => {

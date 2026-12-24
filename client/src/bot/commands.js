@@ -16,7 +16,8 @@ const COMMANDS = [
   ['stop', (t) => any('चुप', 'रुको', 'बंद करो', 'chup', 'ruko', 'band karo')(t) || whole('stop', 'quiet')(t)],
   ['lucky', any('लकी', 'lucky')],
   ['hideRest', any('छुपा', 'छिपा', 'chhupa', 'chupa', 'hide')],
-  ['activity', any('एक्टिविटी', 'गतिविधि', 'activity', 'पनिशमेंट', 'punish', 'सजा दो', 'सजा क्या', 'saza')],
+  ['activity', any('एक्टिविटी', 'गतिविधि', 'activity', 'पनिशमेंट', 'punish', 'सजा दो', 'सजा क्या', 'saza', 'दूसरा काम दो', 'बदलो', 'badlo')],
+  ['praise', any('तारीफ', 'शाबाश', 'tareef', 'tarif', 'shabash', 'shabaash', 'praise', 'well done')],
   ['rest', (t) => notDone(t) && (who(t) || homework(t) || any('दिखा', 'dikha', 'show', 'बता', 'bata')(t))],
   ['done', (t) => who(t) && finished(t)],
   ['joke', any('चुटकुला', 'जोक', 'chutkula', 'joke')],
@@ -31,6 +32,6 @@ const COMMANDS = [
 export function understand(text) {
   const t = tidy(text).trim();
   const type = COMMANDS.find(([, matches]) => matches(t))?.[0] ?? 'chat';
-  const roll = type === 'activity' && t.match(/\p{Nd}+/u)?.[0].replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x966);
+  const roll = ['activity', 'praise'].includes(type) && t.match(/\p{Nd}+/u)?.[0].replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x966);
   return roll ? { type, rollNo: Number(roll) } : { type };
 }

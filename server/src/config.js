@@ -7,6 +7,10 @@ if (production && !process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET must be set in production');
 }
 
+if (production && !process.env.APP_ORIGIN?.startsWith('https://')) {
+  throw new Error('APP_ORIGIN must be the https:// address of the portal in production');
+}
+
 export const config = {
   production,
   port: Number(process.env.PORT || 4000),

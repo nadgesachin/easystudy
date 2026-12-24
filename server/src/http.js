@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { config } from './config.js';
@@ -26,6 +27,15 @@ export function str(value, name, { optional = false, max = 500 } = {}) {
   return v;
 }
 
+/** Checks a new password and returns its hash. */
+export async function newPassword(value) {
+  const password = str(value, 'Password');
+  if (password.length < 8) throw bad('Password needs at least 8 characters');
+  // bcrypt reads only the first 72 bytes; Hindi letters take 3 bytes each.
+  if (Buffer.byteLength(password) > 72) throw bad('Password is too long');
+  return bcrypt.hash(password, 10);
+}
+
 export const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function id(value, name = 'id') {
@@ -45,6 +55,8 @@ export function startSession(res, kind, claims, days) {
     maxAge: days * 86400000,
   });
 }
+export const passwordMark = (user) => user.passwordHash.slice(-10);
+export const signInStaff = (res, user) => startSession(res, 'staff', { sub: user.id, pw: passwordMark(user) }, 1);
 export const endSession = (res, kind) => res.clearCookie(COOKIES[kind]);
 
 function claimsFrom(req, kind) {
@@ -59,7 +71,11 @@ function claimsFrom(req, kind) {
 export async function loadSession(req, _res, next) {
   const staff = claimsFrom(req, 'staff');
   const parent = claimsFrom(req, 'parent');
-  if (staff) req.user = await User.findById(staff.sub);
+  if (staff) {
+    const user = await User.findById(staff.sub);
+    // A new password signs out every other device.
+    if (user && staff.pw === passwordMark(user)) req.user = user;
+  }
   // A phone the teacher has removed loses access even if its cookie is still valid.
   if (parent) req.parent = await Parent.findOne({ _id: parent.sub, 'passkeys.credentialId': parent.cid });
   next();

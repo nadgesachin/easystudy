@@ -39,3 +39,8 @@ test('lines fill their blanks and do not repeat at once', () => {
   const same = () => 0;
   assert.notEqual(line('joke', {}, same).en, line('joke', {}, same).en);
 });
+
+test('the show understands its own scenes', () => {
+  for (const words of ['Which question was hard? stuck questions', 'किस सवाल में अटके?', 'kisko samajh nahi aaya']) assert.equal(understand(words).type, 'question', words);
+  for (const words of ['show the tree', 'पेड़ दिखाओ', 'ped dikhao']) assert.equal(understand(words).type, 'tree', words);
+});

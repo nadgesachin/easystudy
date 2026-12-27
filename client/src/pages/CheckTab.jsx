@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { CountUp, Ring } from '../fx.jsx';
+import { Icon } from '../icons.jsx';
 import { dayName } from '../lang.jsx';
 import { Dialog, ErrorNote, Loading, MARKS, REASONS, StatusTag, useAction, useLoad } from '../ui.jsx';
 
-const DAY_MARKS = [['verified', 'Notebook checked'], ['not_done', 'Not done'], ['excused', 'Absent or excused']];
+const DAY_MARKS = [['verified', 'Checked', 'check'], ['not_done', 'Not done', 'cross'], ['absent', 'Absent', 'away'], ['excused', 'Excused', 'care']];
 
 /** The morning round: one row per child, one tap for the whole day. Children who need a look come first. */
 export function CheckTab({ id, onChange }) {
   const [day, setDay] = useState(null);
   const [all, setAll] = useState(false);
   const [one, setOne] = useState(null);
+  const [told, setTold] = useState(0);
   const { data, error, reload } = useLoad(`/classes/${id}/check${day ? `?day=${day}` : ''}`);
   const action = useAction();
   if (!data) return <Loading error={error} />;
@@ -27,6 +30,8 @@ export function CheckTab({ id, onChange }) {
   const save = (path, body) => action.run(async () => { await api.put(path, body); await reload(); onChange(); });
   const markDay = (s, mark) => save(`/classes/${id}/check/${s.id}`, { day: data.day, mark });
   const count = (status) => data.students.filter((s) => s.status === status).length;
+  const signedOnly = data.students.flatMap(mineOf).filter((i) => ['self', 'helped'].includes(i.answer) && !i.mark).length;
+  const allFine = () => action.run(async () => { const { marked } = await api.put(`/classes/${id}/check`, { day: data.day }); setTold(marked); await reload(); onChange(); });
   const detail = one && data.students.find((s) => s.id === one);
 
   return (
@@ -40,7 +45,12 @@ export function CheckTab({ id, onChange }) {
       </div>
       <p>{data.homework.map((h) => `${h.subject}: ${h.title}`).join('. ')}</p>
       {data.open && <p className="hint">Parents can still sign for this day, so answers may change.</p>}
-      <p className="counts"><span className="tag done">{count('done')} done</span><span className="tag not_done">{count('not_done')} not done</span><span className="tag unsigned">{count('unsigned')} without a sign</span><span className="tag">{count('excused')} excused</span></p>
+      <div className="check-top">
+        <Ring value={data.students.length ? (count('done') / data.students.length) * 100 : 0} label={`${count('done')} of ${data.students.length} children done`}><b><CountUp to={count('done')} /></b><small>of {data.students.length} done</small></Ring>
+        <p className="counts"><span className="tag not_done">{count('not_done')} not done</span><span className="tag unsigned">{count('unsigned')} without a sign</span><span className="tag">{count('excused')} absent or excused</span></p>
+        {signedOnly > 0 && !data.open && <div className="all-fine"><button type="button" className="btn primary big" disabled={action.busy} onClick={allFine}><Icon name="check" />The signed ones are fine</button><small>Marks {signedOnly} signed answers as checked. Children in the list below stay as they are.</small></div>}
+        {told > 0 && !signedOnly && <p className="success" role="status">{told} answers are marked as checked.</p>}
+      </div>
       <ErrorNote>{action.error?.message}</ErrorNote>
       <div className="row"><button type="button" className="btn outline small" aria-pressed={!all} onClick={() => setAll(false)}>To look at</button><button type="button" className="btn outline small" aria-pressed={all} onClick={() => setAll(true)}>Whole class</button></div>
       {!shown.length && <p className="success">Every child’s homework is done and signed.</p>}
@@ -53,10 +63,10 @@ export function CheckTab({ id, onChange }) {
           </div>
           <div className="subjects">{s.items.map((i) => {
             const h = data.homework.find((x) => x.id === i.homeworkId);
-            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => setOne(s.id)}>{h.subject}{i.reason === 'not_understood' && ' ?'}</button>;
+            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => setOne(s.id)}>{h.subject}{i.reason === 'not_understood' && `: stuck${i.stuck ? `, ${i.stuck}` : ''}`}</button>;
           })}</div>
           {mine.length > 0 && <div className="marks">
-            {DAY_MARKS.map(([value, name]) => <button type="button" key={value} aria-pressed={markOf(s) === value} disabled={action.busy} onClick={() => markDay(s, markOf(s) === value ? null : value)}>{name}</button>)}
+            {DAY_MARKS.map(([value, name, icon]) => <button type="button" key={value} className={value} aria-pressed={markOf(s) === value} disabled={action.busy} onClick={() => markDay(s, markOf(s) === value ? null : value)}><Icon name={icon} />{name}</button>)}
             {(s.status === 'unsigned' || mineOf(s).some((i) => i.via === 'diary')) && (
               <button type="button" aria-pressed={mineOf(s).every((i) => i.via === 'diary')} disabled={action.busy} onClick={() => markDay(s, mineOf(s).every((i) => i.via === 'diary') ? null : 'diary')}>Signed in diary</button>
             )}

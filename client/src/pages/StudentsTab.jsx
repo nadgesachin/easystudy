@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { readClassList, TEMPLATE } from '../classList.js';
+import { Icon } from '../icons.jsx';
 import { timeText } from '../lang.jsx';
 import { Dialog, ErrorNote, Field, Loading, RELATIONS, useAction, useLoad } from '../ui.jsx';
+import { STEPS } from './ChildPage.jsx';
 
 export function StudentsTab({ id }) {
   const { data, error, reload } = useLoad(`/classes/${id}/students`);
@@ -27,6 +29,8 @@ export function StudentsTab({ id }) {
   const showQr = (parent, student) => action.run(async () => setQr({ parent, student, ...(await api.post(`/parents/${parent.id}/invite`)) }));
   const removePhone = () => action.run(async () => { await api.del(`/parents/${removing.id}/passkeys`); setRemoving(null); await reload(); });
   return (
+    <>
+    <Plans id={id} />
     <section className="card stack">
       <div className="row between"><h2>{registered} of {data.length} children have a registered parent</h2><div className="row"><button type="button" className="btn outline" onClick={() => setImporting(true)}>Add a class list</button>{waiting.length > 0 && <Link className="btn outline" to={`/slips/${id}`}>Print QR slips</Link>}<button type="button" className="btn primary" onClick={() => setAdding('student')}>Add student</button></div></div>
       {!data.length && <p>No students yet. Add the whole class at once from Excel, or one by one.</p>}
@@ -35,7 +39,7 @@ export function StudentsTab({ id }) {
         <thead><tr><th className="num">Roll</th><th>Student</th><th>Parents</th></tr></thead>
         <tbody>{data.map((s) => (
           <tr key={s.id}>
-            <td className="num">{s.rollNo}</td><td><b>{s.name}</b> <button type="button" className="btn quiet" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}>Edit</button></td>
+            <td className="num">{s.rollNo}</td><td><Link to={`/class/${id}/child/${s.id}`}><b>{s.name}</b></Link> <button type="button" className="btn quiet" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}>Edit</button></td>
             <td>
               {s.parents.map((p) => (
                 <div className="parent-row" key={p.id}>
@@ -69,6 +73,29 @@ export function StudentsTab({ id }) {
           <button type="button" className="btn danger" disabled={action.busy} onClick={removePhone}>Remove phone</button>
         </Dialog>
       )}
+    </section>
+    </>
+  );
+}
+
+const DAY = 86400000;
+/** Children with an open support plan, the longest without a new step first, and children who may need one. */
+function Plans({ id }) {
+  const { data } = useLoad(`/classes/${id}/support`);
+  if (!data || !(data.open.length + data.suggested.length)) return null;
+  const link = (student, text, tag) => <li key={student.id}><Link to={`/class/${id}/child/${student.id}`}><b>{student.name}</b><span>{text}</span>{tag}<Icon name="next" /></Link></li>;
+  return (
+    <section className="card stack">
+      <h2>Children who need you</h2>
+      <ul className="people-links">
+        {data.open.map((c) => {
+          const last = c.steps.at(-1);
+          const days = Math.floor((Date.now() - new Date(last.at)) / DAY);
+          return link(c.student, `${STEPS[last.kind]}, ${days ? `${days} ${days === 1 ? 'day' : 'days'} ago` : 'today'}`, days >= 7 && <span className="tag unsigned">Next step?</span>);
+        })}
+        {data.suggested.map((a) => link(a.student, `${a.missed} days missed this week`, <span className="tag">No plan yet</span>))}
+      </ul>
+      {data.closed.filter((c) => c.outcome === 'better').length > 0 && <p className="success">{data.closed.filter((c) => c.outcome === 'better').length} better in the last 30 days.</p>}
     </section>
   );
 }

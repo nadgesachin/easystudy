@@ -9,7 +9,7 @@ const ANSWER = { self: 'Did it alone', helped: 'Did it with help' };
 function parentSays(s) {
   if (!s.answer) return 'No answer yet';
   if (s.via === 'diary') return 'Signed in the paper diary';
-  const said = s.answer === 'not_done' ? `Not done: ${REASONS[s.reason]?.[1] ?? 'no reason'}` : ANSWER[s.answer];
+  const said = s.answer === 'not_done' ? `Not done: ${REASONS[s.reason]?.[1] ?? 'no reason'}${s.stuck ? ` (${s.stuck})` : ''}` : ANSWER[s.answer];
   return `${said}${s.signedAt ? `, ${timeText(s.signedAt)}` : ''}`;
 }
 
@@ -30,6 +30,7 @@ export function HomeworkPage() {
   return (
     <StaffPage title={`${data.subject}: ${data.title}`} back={`/class/${data.classId}`} actions={untouched && <>{data.open && <button type="button" className="btn outline" onClick={() => setEditing(true)}>Change</button>}<button type="button" className="btn outline" onClick={() => setDeleting(true)}>Delete</button></>}>
       <p>Due {dayName(data.dueOn)}. {data.open ? 'Parents can still sign.' : 'Sign-off has closed.'} {data.file && <a href={`/api/files/${data.file}`} target="_blank" rel="noreferrer">Open the attached file</a>}</p>
+      {data.ask && <p>Parents can ask: {data.ask}</p>}
       {data.details && <p className="details">{data.details}</p>}
       <p className="hint">{data.canChange ? 'Your check is final. If you mark a child here, it replaces the parent’s answer everywhere.' : 'Another teacher gave this homework, so only they and the class teacher can check it.'}</p>
       <ErrorNote>{action.error?.message}</ErrorNote>
@@ -67,6 +68,8 @@ function EditHomework({ data, onClose, onSaved }) {
         <Field label="Subject"><input name="subject" required maxLength="40" defaultValue={data.subject} /></Field>
         <Field label="Homework"><input name="title" required maxLength="140" defaultValue={data.title} /></Field>
         <Field label="More details (optional)"><textarea name="details" rows="3" maxLength="2000" defaultValue={data.details} /></Field>
+        <Field label="Minutes (optional)"><input name="minutes" type="number" min="1" max="240" defaultValue={data.minutes ?? ''} /></Field>
+        <Field label="What can the parent ask the child? (optional)"><input name="ask" maxLength="160" defaultValue={data.ask} /></Field>
         <Field label="Due on"><input name="dueOn" type="date" required defaultValue={data.dueOn} /></Field>
         <ErrorNote>{error?.message}</ErrorNote>
         <button className="btn primary" disabled={busy}>Save</button>

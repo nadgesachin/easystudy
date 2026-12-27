@@ -14,6 +14,7 @@ import { LangProvider } from './lang.jsx';
 import { Home, StaffHome } from './pages/Home.jsx';
 import { SchoolList, SchoolPage } from './pages/Admin.jsx';
 import { ClassPage } from './pages/ClassPage.jsx';
+import { ChildPage } from './pages/ChildPage.jsx';
 import { HomeworkPage } from './pages/HomeworkPage.jsx';
 import { PanelDevice } from './pages/PanelDevice.jsx';
 import { Slips } from './pages/Slips.jsx';
@@ -34,6 +35,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/schools" element={<SchoolList />} />
           <Route path="/schools/:id" element={<SchoolPage />} />
           <Route path="/class/:id" element={<ClassPage />} />
+          <Route path="/class/:id/child/:studentId" element={<ChildPage />} />
           <Route path="/homework/:id" element={<HomeworkPage />} />
           <Route path="/panel" element={<PanelDevice />} />
           <Route path="/panel/:id" element={<Panel />} />

@@ -102,7 +102,10 @@ export function DayGrid({ from, today, days, lang = 'en', names }) {
   const byDay = new Map(days.map((d) => [d.dueOn, d.status]));
   const add = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const weeks = [];
-  for (let monday = from; monday <= today; monday = add(monday, 7)) weeks.push(Array.from({ length: 6 }, (_, i) => add(monday, i)));
+  // Weeks before the first homework would only be empty boxes.
+  let start = from;
+  while (days.length && add(start, 7) <= days[0].dueOn) start = add(start, 7);
+  for (let monday = start; monday <= today; monday = add(monday, 7)) weeks.push(Array.from({ length: 6 }, (_, i) => add(monday, i)));
   const date = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return (
     <div className="day-grid">

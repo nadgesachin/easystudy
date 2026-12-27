@@ -5,20 +5,23 @@ import { shrinkPhoto } from '../photo.js';
 import { Dialog, ErrorNote, Field, useAction } from '../ui.jsx';
 
 const SUBJECTS = ['Maths', 'Hindi', 'English', 'EVS', 'Gujarati', 'Marathi', 'Science', 'Social Science'];
+const TIMES = ['10', '20', '30'];
 let rowKey = 0;
-const blank = (subject = '') => ({ key: rowKey += 1, subject, title: '', details: '', more: false, file: null });
+const blank = (subject = '') => ({ key: rowKey += 1, subject, title: '', details: '', minutes: '', ask: '', more: false, file: null });
+
+const addWeek = (day) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); };
 
 /** What was typed but not sent. It survives a lost connection or a closed page. */
 const draftKey = (id) => `homework-draft-${id}`;
 function readDraft(id) {
   try {
     const rows = JSON.parse(localStorage.getItem(draftKey(id)));
-    return Array.isArray(rows) && rows.length ? rows.map((r) => ({ ...blank(String(r.subject ?? '')), title: String(r.title ?? ''), details: String(r.details ?? ''), more: Boolean(r.details) })) : null;
+    return Array.isArray(rows) && rows.length ? rows.map((r) => ({ ...blank(String(r.subject ?? '')), title: String(r.title ?? ''), details: String(r.details ?? ''), minutes: String(r.minutes ?? ''), ask: String(r.ask ?? ''), more: Boolean(r.details || r.ask) })) : null;
   } catch { return null; }
 }
 function saveDraft(id, rows) {
   try {
-    const typed = rows.filter((r) => r.title || r.details).map(({ subject, title, details }) => ({ subject, title, details }));
+    const typed = rows.filter((r) => r.title || r.details).map(({ subject, title, details, minutes, ask }) => ({ subject, title, details, minutes, ask }));
     if (typed.length) localStorage.setItem(draftKey(id), JSON.stringify(typed));
     else localStorage.removeItem(draftKey(id));
   } catch { /* private window: no draft */ }
@@ -38,6 +41,10 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
   const set = (key, value) => setRows((now) => now.map((r) => (r.key === key ? { ...r, ...value } : r)));
   const ready = rows.filter((r) => r.title.trim());
 
+  const planned = ready.reduce((n, r) => n + (Number(r.minutes) || 0), 0);
+  const week = planned + room.load.minutes;
+  // The guide counts one week, so homework for another week is not added to this one.
+  const over = room.load.limit !== null && dueOn >= room.load.from && dueOn < addWeek(room.load.from) && week > room.load.limit;
   const holiday = room.holidays.find((h) => h.day === dueOn)?.name ?? (dueOn && new Date(`${dueOn}T00:00:00Z`).getUTCDay() === 0 ? 'a Sunday' : null);
   const submit = (e) => {
     e.preventDefault();
@@ -46,7 +53,7 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
       try {
         for (const row of ready) {
           const form = new FormData();
-          for (const [name, value] of Object.entries({ subject: row.subject, title: row.title, details: row.details, dueOn })) form.append(name, value);
+          for (const [name, value] of Object.entries({ subject: row.subject, title: row.title, details: row.details, minutes: row.minutes, ask: row.ask, dueOn })) form.append(name, value);
           if (row.file) form.append('file', await shrinkPhoto(row.file));
           await api.post(`/classes/${room.id}/homework`, form);
           done += 1;
@@ -72,9 +79,11 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
             <input aria-label={`Subject ${i + 1}`} placeholder="Subject" list="subjects" maxLength="40" required={Boolean(row.title.trim())} value={row.subject} onChange={(e) => set(row.key, { subject: e.target.value })} />
             <input aria-label={`Homework ${i + 1}`} placeholder="Page 42, questions 1 to 5" maxLength="140" value={row.title} onChange={(e) => set(row.key, { title: e.target.value })} />
             <button type="button" className="btn quiet" aria-expanded={row.more} onClick={() => set(row.key, { more: !row.more })}>{row.more ? 'Less' : 'Photo, details'}</button>
+            <div className="times" role="group" aria-label={`Time for homework ${i + 1}`}>{TIMES.map((m) => <button type="button" key={m} aria-pressed={row.minutes === m} onClick={() => set(row.key, { minutes: row.minutes === m ? '' : m })}>{m} min</button>)}</div>
             {row.more && (
               <div className="more">
                 <Field label="More details (optional)"><textarea rows="2" maxLength="2000" value={row.details} onChange={(e) => set(row.key, { details: e.target.value })} /></Field>
+                <Field label="What can the parent ask the child? (optional)" hint="One easy question, also for a parent who cannot read the book."><input maxLength="160" placeholder="Ask your child to say one table aloud" value={row.ask} onChange={(e) => set(row.key, { ask: e.target.value })} /></Field>
                 <Field label="Photo or PDF (optional)" hint="Large photos are made smaller by themselves. PDF up to 5 MB."><input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => set(row.key, { file: e.target.files[0] ?? null })} /></Field>
               </div>
             )}
@@ -82,6 +91,7 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
         ))}
         <datalist id="subjects">{SUBJECTS.map((s) => <option key={s} value={s} />)}</datalist>
         <button type="button" className="btn quiet" onClick={() => setRows([...rows, blank()])}>+ Another subject</button>
+        {planned > 0 && <p className={over ? 'hint' : ''}>{over ? `With this the class has about ${week} minutes this week. The guide for this class is ${room.load.limit}.` : `About ${planned} minutes in all.`}</p>}
         <ErrorNote>{error && `${error.message}${sent ? `. ${sent} already given, the rest is still here.` : ''}`}</ErrorNote>
         <button className="btn primary" disabled={busy || !ready.length}>{busy ? 'Sending…' : ready.length > 1 ? `Give homework in ${ready.length} subjects` : 'Give homework'}</button>
       </form>

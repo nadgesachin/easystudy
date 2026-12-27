@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { dayName } from '../lang.jsx';
-import { Dialog, ErrorNote, Field, Goal, Loading, StaffPage, useAction, useLoad } from '../ui.jsx';
+import { ErrorNote, Field, Goal, Loading, Notebook, StaffPage, useAction, useLoad } from '../ui.jsx';
+import { Icon } from '../icons.jsx';
 import { CheckTab } from './CheckTab.jsx';
+import { Doubts } from './Doubts.jsx';
 import { GiveHomework } from './GiveHomework.jsx';
 import { NoticesTab } from './NoticesTab.jsx';
 import { StudentsTab } from './StudentsTab.jsx';
@@ -44,10 +46,13 @@ function Today({ room, give, openTab }) {
   if (room.manages && room.students > 0 && !room.panels) steps.push(['The classroom screen is not connected', 'Connect a screen', () => openTab('settings')]);
   const open = steps.filter(Boolean);
   return (
-    <section className="today">
-      <h2>To do now</h2>
-      {open.length ? <ul className="plain">{open.map(([text, name, act]) => <li key={name}><span>{text}</span><button type="button" className="btn light" onClick={act}>{name}</button></li>)}</ul>
-        : <p>All done. Homework for {dayName(room.nextDue)} is given.</p>}
+    <section className={`today${open.length ? '' : ' clear'}`}>
+      <Notebook mood={open.length ? 'calm' : 'happy'} />
+      <div>
+        <h2>{open.length ? 'To do now' : 'All done!'}</h2>
+        {open.length ? <ul className="plain">{open.map(([text, name, act], i) => <li key={name} style={{ '--i': i }}><span>{text}</span><button type="button" className="btn accent" onClick={act}>{name}</button></li>)}</ul>
+          : <p>Homework for {dayName(room.nextDue)} is given and the last notebooks are checked.</p>}
+      </div>
     </section>
   );
 }
@@ -62,6 +67,7 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
     <div className="split">
       <section className="stack">
         <Today room={room} give={() => setAdding(true)} openTab={openTab} />
+        <Doubts id={room.id} />
         <div className="row between"><h2>Last two weeks</h2><button type="button" className="btn primary" onClick={() => setAdding(true)}>Give homework</button></div>
         {!days.length && <p>No homework yet. Give the first one and parents will see it at once.</p>}
         {days.map((day) => {
@@ -78,7 +84,6 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
                       {h.counts.not_done > 0 && <span className="tag not_done">{h.counts.not_done} not done</span>}
                       {h.counts.unsigned > 0 && <span className="tag unsigned">{h.counts.unsigned} not signed</span>}
                     </span>
-                    {h.confused >= 3 && <p className="hint">{h.confused} children did not understand this. It may need another lesson.</p>}
                   </li>
                 ))}
               </ul>
@@ -88,15 +93,32 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
       </section>
       <aside>
         <Goal goal={room.goal} />
+        <Load load={room.load} />
         {room.manages && <div className="box">
-          <h2>Talk to these parents</h2>
+          <h2>Who needs help</h2>
           {room.alerts.length ? (
-            <ul className="plain">{room.alerts.map((a) => <li key={a.student.id}><b>{a.student.name}</b><span>{a.missed} days missed this week</span></li>)}</ul>
+            <ul className="people-links">{room.alerts.map((a) => <li key={a.student.id}><Link to={`/class/${room.id}/child/${a.student.id}`}><b>{a.student.name}</b><span>{a.missed} days missed this week</span><Icon name="next" /></Link></li>)}</ul>
           ) : <p>No child has missed 3 or more days in the last week.</p>}
           <small>Only you see this list. It never appears on the class panel.</small>
         </div>}
       </aside>
       {adding && <GiveHomework room={room} onClose={() => setAdding(false)} subjects={room.subjects.length ? room.subjects : recent} onSaved={() => Promise.all([reload(), reloadRoom()])} />}
+    </div>
+  );
+}
+
+/** All subjects together, so four teachers do not each give "only a little". */
+function Load({ load }) {
+  const { limit, minutes, unknown } = load;
+  if (limit === null || (!minutes && !unknown)) return null;
+  const over = minutes > limit;
+  return (
+    <div className="box">
+      <h2>Homework load</h2>
+      <p><b className="big-number">{minutes}</b> minutes this week{limit > 0 && `, guide ${limit}`}</p>
+      {limit > 0 && <div className={`load${over ? ' over' : ''}`}><i style={{ '--to': Math.min(1, minutes / limit) }} /></div>}
+      <p>{limit === 0 ? 'The School Bag Policy 2020 asks for no written homework in classes 1 and 2.' : over ? 'This is more than the School Bag Policy 2020 suggests for this class. Children may not finish it all.' : 'Within the School Bag Policy 2020 guide for this class.'}</p>
+      {unknown > 0 && <small>{unknown} without a time, so the real load is higher.</small>}
     </div>
   );
 }

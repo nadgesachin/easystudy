@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { understand } from '../bot/commands.js';
 import { line } from '../bot/lines.js';
 import { canListen, hush, listen, say, useHasVoice } from '../bot/speech.js';
+import { Confetti, CountUp, SubjectIcon, subjectLook, Tree } from '../fx.jsx';
 import { dayName } from '../lang.jsx';
 import { Dialog, ErrorNote, Goal, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
 
@@ -13,6 +14,8 @@ const savedVoice = () => {
   try { return localStorage.getItem(VOICE) === 'en' ? 'en' : 'hi'; } catch { return 'hi'; }
 };
 
+const doubtText = (d) => `${d.subject}, ${d.questions.length ? `question ${d.questions.join(', ')}` : d.title}`;
+
 /** device: a connected classroom screen. It has no way out to the teacher's pages. */
 export function Panel({ device = null }) {
   const params = useParams();
@@ -21,7 +24,8 @@ export function Panel({ device = null }) {
   const [voice, setVoice] = useState(savedVoice);
   const [day, setDay] = useState(null);
   const { data, error, reload } = useLoad(`/classes/${id}/panel${day ? `?day=${day}` : ''}`);
-  const [showRest, setShowRest] = useState(false);
+  const [scene, setScene] = useState('tree'); // tree, stars, question or rest
+  const [party, setParty] = useState(0);
   const [lucky, setLucky] = useState(false);
   const [activity, setActivity] = useState(null);
   const [said, setSaid] = useState(null);
@@ -49,7 +53,7 @@ export function Panel({ device = null }) {
   useEffect(() => hush, []);
   useEffect(() => () => ear?.stop(), [ear]);
   // A new day or voice starts clean.
-  useEffect(() => { quiet(); setSaid(null); setShowRest(false); given.current.clear(); }, [data?.day, voice]);
+  useEffect(() => { quiet(); setSaid(null); setScene('tree'); given.current.clear(); }, [data?.day, voice]);
 
   if (!data) return <Loading error={error} signIn={device ? '/panel' : '/staff'} />;
   if (!data.day) return <div className="panel"><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
@@ -60,6 +64,8 @@ export function Panel({ device = null }) {
   const unsigned = data.students.filter((s) => s.status === 'unsigned');
   const allDone = !rest.length && !unsigned.length;
   const excused = data.students.filter((s) => s.status === 'excused');
+  const counted = data.students.length - excused.length;
+  const doubts = data.open ? [] : data.doubts;
   const namesOf = (list) => list.map((s) => s.name).join(', ');
 
   const speak = async (words, show = words) => {
@@ -78,6 +84,7 @@ export function Panel({ device = null }) {
 
   const readDone = () => {
     if (data.open) return tell('open');
+    setScene('stars');
     if (!done.length) return tell('none');
     if (allDone) return tell('allDone');
     return tell('done', { n: done.length, names: namesOf(done) });
@@ -85,7 +92,7 @@ export function Panel({ device = null }) {
   const readRest = async () => {
     if (data.open) return tell('open');
     if (allDone) return tell('allDone');
-    setShowRest(true);
+    setScene('rest');
     if (rest.length && !await tell('rest', { names: namesOf(rest) })) return undefined;
     return unsigned.length ? tell('unsigned', { names: namesOf(unsigned) }) : undefined;
   };
@@ -98,7 +105,14 @@ export function Panel({ device = null }) {
     setActivity({ student, text });
     return tell('activity', { name: student.name.split(' ')[0], activity: text });
   };
-  const praise = (student) => tell('praise', { name: student.name.split(' ')[0] });
+  const praise = (student) => { setParty((n) => n + 1); return tell('praise', { name: student.name.split(' ')[0] }); };
+  const showTree = () => { setScene('tree'); return tell('tree', { n: done.length }); };
+  const showQuestion = () => {
+    if (data.open) return tell('open');
+    if (!doubts.length) return tell('noQuestion');
+    setScene('question');
+    return tell('question', { work: doubts.slice(0, 2).map(doubtText).join('. ') });
+  };
   const praiseFor = (rollNo) => {
     if (!rollNo) return done.length ? praise(done[Math.floor(Math.random() * done.length)]) : tell('none');
     const student = data.students.find((s) => s.rollNo === rollNo);
@@ -143,7 +157,9 @@ export function Panel({ device = null }) {
       case 'hello': return tell('hello');
       case 'done': return readDone();
       case 'rest': return readRest();
-      case 'hideRest': return setShowRest(false);
+      case 'hideRest': return setScene('tree');
+      case 'tree': return showTree();
+      case 'question': return showQuestion();
       case 'lucky': return openLucky();
       case 'activity': return activityFor(command.rollNo);
       case 'praise': return praiseFor(command.rollNo);
@@ -181,7 +197,7 @@ export function Panel({ device = null }) {
   };
 
   let greeting;
-  if (data.open) greeting = 'Sign-off is still open. The list is final at 8 AM.';
+  if (data.open) greeting = 'Sign-off is still open. The list is final in the morning.';
   else if (allDone) greeting = 'Amazing! Everyone finished.';
   else if (done.length >= rest.length) greeting = `Well done! ${done.length} children finished their homework.`;
   else greeting = 'Let’s do better tomorrow!';
@@ -198,7 +214,7 @@ export function Panel({ device = null }) {
       </header>
       <div className="panel-body">
         <aside>
-          <p className="bubble" role="status">{said ?? greeting}</p>
+          <p className="bubble" role="status" key={said ?? greeting}>{said ?? greeting}</p>
           <Notebook mood={done.length >= rest.length ? 'happy' : 'calm'} talking={talking} />
           {talking
             ? <button type="button" className="btn light big" onClick={quiet}>Stop</button>
@@ -212,31 +228,62 @@ export function Panel({ device = null }) {
             <p><b>{dayName(data.day)}</b> <span>{data.homework.map((h) => h.subject).join(', ')}</span></p>
           </div>
           <ErrorNote>{action.error && (action.error.code === 'no_one' ? 'No one has finished yet' : action.error.message)}</ErrorNote>
-          <section>
-            <h2>Homework done <b>{done.length}</b></h2>
-            <ul className="names">{done.map((s) => <li key={s.id} className="done"><button type="button" onClick={() => praise(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
-          </section>
-          {showRest && rest.length > 0 && (
-            <section>
-              <h2>Still to finish <b>{rest.length}</b></h2>
-              <ul className="names">{rest.map((s) => (
-                <li key={s.id} className={s.status}><button type="button" onClick={() => giveActivity(s)}><i>{s.rollNo}</i>{s.name}</button></li>
-              ))}</ul>
-              <p>Tap a name for a fun activity</p>
-            </section>
-          )}
-          {showRest && unsigned.length > 0 && (
-            <section>
-              <h2>Sign missing <b>{unsigned.length}</b></h2>
-              <ul className="names">{unsigned.map((s) => <li key={s.id} className="unsigned"><button type="button" onClick={() => askNotebook(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
-              <p>The homework may be done. Show your notebook to your teacher.</p>
-            </section>
-          )}
-          {excused.length > 0 && <p>Excused: {excused.map((s) => s.name).join(', ')}</p>}
+          <nav className="scenes" aria-label="Show">
+            {[['tree', 'Class tree', showTree], ['stars', 'Stars', readDone], ...(doubts.length ? [['question', 'Stuck questions', showQuestion]] : []), ...(data.open || allDone ? [] : [['rest', 'Still to finish', readRest]])].map(([key, name, open]) => (
+              <button type="button" key={key} aria-current={scene === key ? 'true' : undefined} onClick={open}>{name}</button>
+            ))}
+          </nav>
+          <div className="scene" key={scene + data.day}>
+            {scene === 'tree' && (
+              <section className="tree-scene">
+                <Tree done={done.length} total={counted} label={`${done.length} of ${counted} leaves are green`} />
+                <div>
+                  <p className="huge"><CountUp to={done.length} /><small> / {counted}</small></p>
+                  <h2>{allDone && !data.open ? 'The whole tree is green!' : 'green leaves'}</h2>
+                  <p>One leaf for each child who finished. {data.open ? 'New leaves open as parents sign.' : allDone ? 'Look, it even has fruit!' : 'Can we fill the whole tree tomorrow?'}</p>
+                </div>
+              </section>
+            )}
+            {scene === 'stars' && (
+              <section>
+                <h2>Today’s stars <b>{done.length}</b></h2>
+                <ul className="names">{done.map((s, i) => <li key={s.id} className="done" style={{ '--i': i }}><button type="button" onClick={() => praise(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
+                <p>Tap a name for a cheer</p>
+              </section>
+            )}
+            {scene === 'question' && (
+              <section>
+                <h2>Let’s solve it together</h2>
+                <ul className="hard">{doubts.map((d, i) => (
+                  <li key={d.id} className={subjectLook(d.subject).tone} style={{ '--i': i }}>
+                    <span className="book"><SubjectIcon name={d.subject} /></span>
+                    <div><b>{d.subject}{d.questions.length > 0 && `: question ${d.questions.join(', ')}`}</b><p>{d.title}</p></div>
+                  </li>
+                ))}</ul>
+                <p>Being stuck is fine. Who can show the first step?</p>
+              </section>
+            )}
+            {scene === 'rest' && rest.length > 0 && (
+              <section>
+                <h2>Still to finish <b>{rest.length}</b></h2>
+                <ul className="names">{rest.map((s, i) => (
+                  <li key={s.id} className={s.status} style={{ '--i': i }}><button type="button" onClick={() => giveActivity(s)}><i>{s.rollNo}</i>{s.name}</button></li>
+                ))}</ul>
+                <p>Tap a name for a fun activity</p>
+              </section>
+            )}
+            {scene === 'rest' && unsigned.length > 0 && (
+              <section>
+                <h2>Sign missing <b>{unsigned.length}</b></h2>
+                <ul className="names">{unsigned.map((s, i) => <li key={s.id} className="unsigned" style={{ '--i': i }}><button type="button" onClick={() => askNotebook(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
+                <p>The homework may be done. Show your notebook to your teacher.</p>
+              </section>
+            )}
+          </div>
+          {(party > 0 || (allDone && !data.open)) && <Confetti key={party} pieces={60} />}
           <div className="dock">
             <div className="panel-actions">
               <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>Lucky check</button>
-              {!allDone && <button type="button" className="btn light big" disabled={data.open} onClick={() => (showRest ? setShowRest(false) : readRest())}>{showRest ? 'Hide the rest' : 'Show the rest'}</button>}
               <button type="button" className="btn light big" onClick={() => tell('joke')}>Joke</button>
             </div>
             <form className="ask" onSubmit={send}>
@@ -251,8 +298,8 @@ export function Panel({ device = null }) {
 
       {lucky && data.lucky && (
         <Dialog wide title="Today’s lucky names! Show your notebooks" onClose={() => setLucky(false)}>
-          <div className="lucky">{data.lucky.map((s) => (
-            <div key={s.id} className={s.result ?? ''}>
+          <div className="lucky">{data.lucky.map((s, i) => (
+            <div key={s.id} className={s.result ?? ''} style={{ '--i': i }}>
               <i>{s.rollNo}</i><strong>{s.name}</strong>
               {[['passed', 'Notebook is fine'], ['failed', 'Homework missing']].map(([result, name]) => (
                 <button type="button" key={result} className="btn outline" aria-pressed={s.result === result} disabled={action.busy}

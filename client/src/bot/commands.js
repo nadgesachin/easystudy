@@ -20,6 +20,8 @@ const COMMANDS = [
   ['praise', any('तारीफ', 'शाबाश', 'tareef', 'tarif', 'shabash', 'shabaash', 'praise', 'well done')],
   ['rest', (t) => notDone(t) && (who(t) || homework(t) || any('दिखा', 'dikha', 'show', 'बता', 'bata')(t))],
   ['done', (t) => who(t) && finished(t)],
+  ['question', (t) => any('समझ नहीं', 'समझ नही', 'samajh nahi', 'samajh nahin', 'अटक', 'atak', 'stuck', 'did not understand', 'doubt', 'डाउट', 'मुश्किल सवाल', 'mushkil sawal', 'hard question')(t)],
+  ['tree', (t) => any('पेड़', 'the tree', 'class tree', 'पत्ती', 'patti')(t) || whole('ped', 'tree')(t)],
   ['joke', any('चुटकुला', 'जोक', 'chutkula', 'joke')],
   ['goal', any('लक्ष्य', 'इनाम', 'lakshya', 'inaam', 'goal', 'reward')],
   ['previous', any('पिछला दिन', 'पिछले दिन', 'pichhla din', 'pichla din', 'previous day')],

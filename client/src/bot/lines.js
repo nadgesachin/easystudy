@@ -33,6 +33,15 @@ const LINES = {
   notebook: [
     ['{name}, घर से साइन नहीं आया। अपनी कॉपी टीचर को दिखाओ, फिर तुम्हारा नाम भी चमकेगा!', '{name}, there is no sign from home. Show your teacher your notebook, then your name will shine too!'],
   ],
+  tree: [
+    ['देखो, हमारा पेड़ {n} पत्तियों से हरा हो गया!', 'Look, our tree has {n} green leaves!'],
+    ['हर पूरे होमवर्क की एक पत्ती। आज {n} पत्तियाँ हैं!', 'One leaf for each child who finished. Today there are {n} leaves!'],
+  ],
+  question: [
+    ['चलो साथ में सोचते हैं। {work}। किसे तरीका पता है?', 'Let’s think together. {work}. Who knows a way to do it?'],
+    ['ये सवाल थोड़ा मुश्किल था। {work}। अटकना गलत नहीं, पूछना बहादुरी है!', 'This one was hard. {work}. Being stuck is fine, and asking is brave!'],
+  ],
+  noQuestion: [['आज कोई अटका हुआ सवाल नहीं है। वाह!', 'No stuck questions today. Wow!']],
   noRoll: [['इस रोल नंबर का कोई बच्चा नहीं मिला।', 'I could not find that roll number.']],
   lucky: [
     ['आज के लकी नाम हैं {names}। अपनी कॉपी दिखाओ!', 'Today’s lucky names are {names}. Show your notebooks!'],

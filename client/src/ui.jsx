@@ -132,7 +132,7 @@ export const STATUS = {
 };
 export const StatusTag = ({ status, t = (_hi, en) => en }) => <span className={`tag ${status}`}>{t(...STATUS[status])}</span>;
 
-export const MARKS = [['verified', 'Notebook checked'], ['not_done', 'Not done'], ['excused', 'Excused'], ['diary', 'Signed in diary']];
+export const MARKS = [['verified', 'Notebook checked'], ['not_done', 'Not done'], ['absent', 'Absent'], ['excused', 'Excused'], ['diary', 'Signed in diary']];
 
 export const RELATIONS = { mother: 'Mother', father: 'Father', guardian: 'Guardian' };
 

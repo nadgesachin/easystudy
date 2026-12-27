@@ -1,0 +1,12 @@
+/* The class screen as a short show. Everything here must be readable from the last bench. */
+.panel { background: radial-gradient(circle at 65% 40%, #4a61ec, var(--cover) 45%, var(--cover-deep)); } .panel .dock { background: none; }
+.scenes { display: flex; flex-wrap: wrap; gap: 10px; } .scenes button { flex: 1 1 9em; min-height: 3em; padding: 4px 18px; border: 0; border-radius: 14px; background: rgb(255 255 255 / .14); color: #fff; font: 600 1.05em/1.2 var(--display); cursor: pointer; transition: transform .25s var(--spring), background .2s; } .scenes button:active { transform: scale(.95); } .scenes [aria-current] { background: var(--yellow); color: var(--ink); }
+.scene { flex: 1 1 auto !important; display: grid; align-content: start; gap: 1.4vw; } .scene > section { display: grid; gap: 12px; align-content: start; animation: rise .4s var(--calm); }
+.tree-scene { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; align-content: center !important; height: 100%; } .tree-scene .tree { max-height: 50vh; } .tree-scene p { font-size: 1.15em; }
+.huge { font: 700 clamp(70px, 10vw, 190px)/.95 var(--display); color: var(--yellow); font-size: clamp(70px, 10vw, 190px) !important; } .huge small { font-size: .38em; color: #fff; }
+.names li { animation: pop .45s calc(min(var(--i), 30) * 60ms) var(--spring) both; } .names .done i { background: var(--yellow); color: var(--ink); clip-path: polygon(50% 0, 65% 28%, 98% 35%, 75% 60%, 80% 95%, 50% 80%, 20% 95%, 25% 60%, 2% 35%, 35% 28%); border-radius: 0; width: 2.7em; height: 2.7em; margin: -.35em; padding-top: .2em; font-weight: 700; } .names button:active { transform: scale(.95); }
+.hard { display: grid; gap: 14px; } .hard li { display: flex; align-items: center; gap: 20px; padding: 20px; border-radius: 20px; background: #fff; color: var(--ink); animation: from-right .5s calc(var(--i) * 140ms) var(--calm) both; } .hard b { font: 700 1.7em/1.15 var(--display); } .hard .book { width: 84px; height: 84px; } .hard .book .icon { width: 46px; height: 46px; }
+.panel .bubble { animation: pop .35s var(--spring); }
+.lucky { perspective: 900px; } .lucky > div { animation: turn-card .7s calc(.2s + var(--i) * .55s) var(--spring) both; }
+@keyframes turn-card { from { opacity: 0; transform: rotateY(180deg) scale(.7); } }
+@media (max-width: 860px) { .tree-scene { grid-template-columns: minmax(0, 1fr); text-align: center; } }

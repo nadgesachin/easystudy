@@ -55,7 +55,7 @@ export function Deck({ child, day, reload }) {
     <section className="deck" aria-label={dayName(day.dueOn, lang)}>
       <div className="deck-steps">
         {items.map((i, n) => (
-          <button type="button" key={i.id} className={`${subjectLook(i.subject).tone}${complete(answers[i.id]) ? ' ok' : ''}`} aria-current={n === step ? 'step' : undefined} aria-label={i.subject} onClick={() => go(n)}><SubjectIcon name={i.subject} /></button>
+          <button type="button" key={i.id} className={`${subjectLook(i.subject).tone}${complete(answers[i.id]) ? (answers[i.id].answer === 'not_done' ? ' later' : ' ok') : ''}`} aria-current={n === step ? 'step' : undefined} aria-label={i.subject} onClick={() => go(n)}><SubjectIcon name={i.subject} /></button>
         ))}
         <button type="button" className={`last${isSigned ? ' ok' : ''}`} disabled={!ready} aria-current={step === items.length ? 'step' : undefined} aria-label={t('साइन', 'Sign')} onClick={() => go(items.length)}><Icon name="check" /></button>
       </div>
@@ -68,7 +68,7 @@ export function Deck({ child, day, reload }) {
               return (
                 <li key={i.id}><button type="button" className={subjectLook(i.subject).tone} onClick={() => go(n)} aria-label={`${i.subject}: ${t('बदलें', 'change')}`}>
                   <span className="book"><SubjectIcon name={i.subject} /></span>
-                  <span><b>{i.subject}</b><small>{a?.answer === 'not_done' ? `${t(...nameOf('not_done').slice(1, 3))}: ${t(...(REASONS[a.reason] ?? ['', '']))}` : t(...(nameOf(a?.answer) ?? ['', '', '']).slice(1, 3))}</small></span>
+                  <span><b>{i.subject}</b><small>{a?.answer === 'not_done' ? `${t(...nameOf('not_done').slice(1, 3))}: ${t(...(REASONS[a.reason] ?? ['', '']))}${a.stuck ? ` (${a.stuck})` : ''}` : t(...(nameOf(a?.answer) ?? ['', '', '']).slice(1, 3))}</small></span>
                   <i className={a?.answer === 'not_done' ? 'later' : 'yes'} aria-hidden="true">{a?.answer === 'not_done' ? '…' : '✓'}</i>
                 </button></li>
               );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
 import { Icon } from './icons.jsx';
+import { Sky } from './sky.jsx';
 
 /** Load data for a page. `reload` refreshes it without clearing the screen. */
 export function useLoad(path) {
@@ -24,9 +25,9 @@ export function Loading({ error, signIn }) {
   // The free server sleeps when nobody uses it, and an empty "Loading" for a minute looks broken.
   const [slow, setSlow] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(timer); }, []);
-  if (error?.status === 401 && signIn) return <main className="center"><p>Please sign in.</p><Link className="btn primary" to={signIn}>Sign in</Link></main>;
-  if (error?.code === 'change_password') return <main className="center"><p>{error.message}.</p><Link className="btn primary" to="/staff">Choose a password</Link></main>;
-  return <main className="center"><p role={error ? 'alert' : 'status'}>{error ? error.message : slow ? 'Waking up the portal. This can take up to a minute, please keep this page open…' : 'Loading…'}</p></main>;
+  if (error?.status === 401 && signIn) return <main className="center"><Sky /><p>Please sign in.</p><Link className="btn primary" to={signIn}>Sign in</Link></main>;
+  if (error?.code === 'change_password') return <main className="center"><Sky /><p>{error.message}.</p><Link className="btn primary" to="/staff">Choose a password</Link></main>;
+  return <main className="center"><Sky /><Notebook mood={error ? 'calm' : 'happy'} /><p role={error ? 'alert' : 'status'}>{error ? error.message : slow ? 'Waking up the portal. This can take up to a minute, please keep this page open…' : 'Loading…'}</p></main>;
 }
 
 /** Runs one action at a time and keeps its error message. */
@@ -85,7 +86,7 @@ function ChangePassword({ onClose }) {
   );
 }
 
-/** The frame of every staff page: a side bar on a computer, a bar at the bottom on a phone. nav: [{ key, name, icon, active, onOpen }] */
+/** The frame of every staff page: a bar at the top on a computer, at the bottom on a phone. nav: [{ key, name, icon, active, onOpen }] */
 export function StaffPage({ title, subtitle, back, nav = [], actions, children }) {
   const [changing, setChanging] = useState(false);
   const [account, setAccount] = useState(false);
@@ -95,7 +96,8 @@ export function StaffPage({ title, subtitle, back, nav = [], actions, children }
   };
   return (
     <div className="shell">
-      <header className="side">
+      <Sky />
+      <header className="top">
         <Link to={back ?? '/staff'} className="brand">{back && <Icon name="back" />}<b>easyStudy</b></Link>
         {nav.length > 0 && (
           <nav aria-label="Pages">{nav.map((n) => (
@@ -159,18 +161,18 @@ export function Goal({ goal, t = (_hi, en) => en }) {
 export function Notebook({ mood = 'happy', talking = false }) {
   return (
     <svg className={`notebook${talking ? ' talking' : ''}`} viewBox="0 0 200 220" aria-hidden="true">
-      <ellipse cx="102" cy="208" rx="66" ry="8" fill="#16205c" opacity=".25" />
-      <path d="M36 118c-20 4-26 22-18 38" fill="none" stroke="#16205c" strokeWidth="8" strokeLinecap="round" />
-      <path d={mood === 'happy' ? 'M166 118c22-6 28-30 20-48' : 'M166 118c20 4 26 22 18 38'} fill="none" stroke="#16205c" strokeWidth="8" strokeLinecap="round" />
-      <path d="M78 186v18M124 186v18" stroke="#16205c" strokeWidth="9" strokeLinecap="round" />
+      <ellipse cx="102" cy="208" rx="66" ry="8" fill="#17324d" opacity=".25" />
+      <path d="M36 118c-20 4-26 22-18 38" fill="none" stroke="#17324d" strokeWidth="8" strokeLinecap="round" />
+      <path d={mood === 'happy' ? 'M166 118c22-6 28-30 20-48' : 'M166 118c20 4 26 22 18 38'} fill="none" stroke="#17324d" strokeWidth="8" strokeLinecap="round" />
+      <path d="M78 186v18M124 186v18" stroke="#17324d" strokeWidth="9" strokeLinecap="round" />
       <rect x="44" y="26" width="126" height="164" rx="12" fill="#e9edff" />
       <rect x="36" y="20" width="126" height="164" rx="12" fill="#ffcf33" />
       <path d="M48 20h12v164H48a12 12 0 0 1-12-12V32a12 12 0 0 1 12-12z" fill="#e8ae10" />
       <rect x="74" y="36" width="74" height="34" rx="5" fill="#fff" />
       <path d="M82 48h58M82 59h38" stroke="#b9c4ee" strokeWidth="4" strokeLinecap="round" />
-      <circle cx="92" cy="106" r="9" fill="#16205c" /><circle cx="132" cy="106" r="9" fill="#16205c" />
+      <circle cx="92" cy="106" r="9" fill="#17324d" /><circle cx="132" cy="106" r="9" fill="#17324d" />
       <circle cx="95" cy="103" r="3" fill="#fff" /><circle cx="135" cy="103" r="3" fill="#fff" />
-      <path className="mouth" d={mood === 'happy' ? 'M92 130q20 26 40 0z' : 'M98 138q14-9 28 0'} fill={mood === 'happy' ? '#c4343a' : 'none'} stroke="#16205c" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
+      <path className="mouth" d={mood === 'happy' ? 'M92 130q20 26 40 0z' : 'M98 138q14-9 28 0'} fill={mood === 'happy' ? '#c4343a' : 'none'} stroke="#17324d" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

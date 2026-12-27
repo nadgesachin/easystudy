@@ -7,10 +7,20 @@ import { Dialog, ErrorNote, Loading, MARKS, REASONS, StatusTag, useAction, useLo
 
 const DAY_MARKS = [['verified', 'Checked', 'check'], ['not_done', 'Not done', 'cross'], ['absent', 'Absent', 'away'], ['excused', 'Excused', 'care']];
 
+const SIGN = { done: '✓', not_done: '!', unsigned: '?', excused: '–' };
+const SAY = { done: 'done', not_done: 'not done', unsigned: 'no sign', excused: 'absent or excused' };
+/** The class at a glance. The small sign says the same as the colour. */
+export function Faces({ students, onOpen }) {
+  return (
+    <ul className="faces">{students.map((s, i) => (
+      <li key={s.id} className={s.status}><button type="button" style={{ '--i': i }} onClick={() => onOpen(s)}><i>{s.name[0]}<em aria-hidden="true">{SIGN[s.status]}</em></i>{s.name.split(' ')[0]}<span className="sr">, {SAY[s.status]}</span></button></li>
+    ))}</ul>
+  );
+}
+
 /** The morning round: one row per child, one tap for the whole day. Children who need a look come first. */
 export function CheckTab({ id, onChange }) {
   const [day, setDay] = useState(null);
-  const [all, setAll] = useState(false);
   const [one, setOne] = useState(null);
   const [touched, setTouched] = useState(new Set());
   const [told, setTold] = useState(0);
@@ -27,8 +37,9 @@ export function CheckTab({ id, onChange }) {
   };
   // A row stays in place after a tap, so the next child does not jump under the finger.
   const needsLook = (s) => s.status === 'unsigned' || s.status === 'not_done' || touched.has(s.id) || mineOf(s).some((i) => (i.mark && i.mark !== 'verified') || i.via === 'diary');
-  const shown = all ? data.students : data.students.filter(needsLook);
+  const shown = data.students.filter(needsLook);
   const save = (path, body) => action.run(async () => { await api.put(path, body); await reload(); onChange(); });
+  const open = (s) => { setTouched((now) => new Set(now).add(s.id)); setOne(s.id); };
   const goTo = (to) => { setDay(to); setTold(0); setTouched(new Set()); };
   const markDay = (s, mark) => { setTouched((now) => new Set(now).add(s.id)); return save(`/classes/${id}/check/${s.id}`, { day: data.day, mark }); };
   const count = (status) => data.students.filter((s) => s.status === status).length;
@@ -54,7 +65,8 @@ export function CheckTab({ id, onChange }) {
         {told > 0 && !signedOnly && <p className="success" role="status">{told} answers are marked as checked.</p>}
       </div>
       <ErrorNote>{action.error?.message}</ErrorNote>
-      <div className="row"><button type="button" className="btn outline small" aria-pressed={!all} onClick={() => setAll(false)}>To look at</button><button type="button" className="btn outline small" aria-pressed={all} onClick={() => setAll(true)}>Whole class</button></div>
+      <Faces students={data.students} onOpen={open} />
+      {shown.length > 0 && <h3>To look at</h3>}
       {!shown.length && <p className="success">Every child’s homework is done and signed.</p>}
       <ul className="check-list">{shown.map((s) => (
         <li key={s.id}>
@@ -65,7 +77,7 @@ export function CheckTab({ id, onChange }) {
           </div>
           <div className="subjects">{s.items.map((i) => {
             const h = data.homework.find((x) => x.id === i.homeworkId);
-            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => { setTouched((now) => new Set(now).add(s.id)); setOne(s.id); }}>{h.subject}{i.reason === 'not_understood' && `: stuck${i.stuck ? `, ${i.stuck}` : ''}`}</button>;
+            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => open(s)}>{h.subject}{i.reason === 'not_understood' && `: stuck${i.stuck ? `, ${i.stuck}` : ''}`}</button>;
           })}</div>
           {mine.length > 0 && <div className="marks">
             {DAY_MARKS.map(([value, name, icon]) => <button type="button" key={value} className={value} aria-pressed={markOf(s) === value} disabled={action.busy} onClick={() => markDay(s, markOf(s) === value ? null : value)}><Icon name={icon} />{name}</button>)}
@@ -89,6 +101,7 @@ export function CheckTab({ id, onChange }) {
               </div>
             );
           })}
+          {mine.length > 1 && <div className="one-subject"><p><b>The whole day</b></p><div className="marks">{DAY_MARKS.map(([value, name]) => <button type="button" key={value} aria-pressed={markOf(detail) === value} disabled={action.busy} onClick={() => markDay(detail, markOf(detail) === value ? null : value)}>{name}</button>)}</div></div>}
           <ErrorNote>{action.error?.message}</ErrorNote>
         </Dialog>
       )}

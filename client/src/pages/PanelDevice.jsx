@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { Sky } from '../sky.jsx';
 import { ErrorNote, Loading, Notebook, useLoad } from '../ui.jsx';
 import { Panel } from './Panel.jsx';
 
@@ -32,6 +33,7 @@ function Connect({ onDone }) {
   }, [pair, start, onDone]);
   return (
     <div className="panel">
+      <Sky />
       <main className="connect">
         <Notebook />
         <div className="label">

@@ -33,9 +33,9 @@ const LINES = {
   notebook: [
     ['{name}, घर से साइन नहीं आया। अपनी कॉपी टीचर को दिखाओ, फिर तुम्हारा नाम भी चमकेगा!', '{name}, there is no sign from home. Show your teacher your notebook, then your name will shine too!'],
   ],
-  tree: [
-    ['देखो, हमारा पेड़ {n} पत्तियों से हरा हो गया!', 'Look, our tree has {n} green leaves!'],
-    ['हर पूरे होमवर्क की एक पत्ती। आज {n} पत्तियाँ हैं!', 'One leaf for each child who finished. Today there are {n} leaves!'],
+  kites: [
+    ['देखो आसमान! आज {n} पतंगें उड़ रही हैं!', 'Look at the sky! {n} kites are flying today!'],
+    ['हर पूरे होमवर्क की एक पतंग। आज {n} पतंगें ऊपर हैं!', 'One kite for each child who finished. {n} kites are up today!'],
   ],
   question: [
     ['चलो साथ में सोचते हैं। {work}। किसे तरीका पता है?', 'Let’s think together. {work}. Who knows a way to do it?'],

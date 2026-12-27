@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { dayName } from '../lang.jsx';
 import { ErrorNote, Field, Goal, Loading, Notebook, StaffPage, useAction, useLoad } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
-import { CheckTab } from './CheckTab.jsx';
+import { CheckTab, Faces } from './CheckTab.jsx';
 import { Doubts } from './Doubts.jsx';
 import { GiveHomework } from './GiveHomework.jsx';
 import { NoticesTab } from './NoticesTab.jsx';
@@ -57,6 +57,18 @@ function Today({ room, give, openTab }) {
   );
 }
 
+function ClassFaces({ id, openCheck }) {
+  const { data } = useLoad(`/classes/${id}/check`);
+  if (!data?.day || !data.students.length) return null;
+  const done = data.students.filter((s) => s.status === 'done').length;
+  return (
+    <section className="card stack">
+      <div className="row between"><div><h2>{done} of {data.students.length} children are done</h2><p>{dayName(data.day)}</p></div><button type="button" className="btn primary" onClick={openCheck}>Open the check</button></div>
+      <Faces students={data.students} onOpen={openCheck} />
+    </section>
+  );
+}
+
 function HomeworkTab({ room, reloadRoom, openTab }) {
   const { data, error, reload } = useLoad(`/classes/${room.id}/homework`);
   const [adding, setAdding] = useState(false);
@@ -67,6 +79,7 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
     <div className="split">
       <section className="stack">
         <Today room={room} give={() => setAdding(true)} openTab={openTab} />
+        <ClassFaces id={room.id} openCheck={() => openTab('check')} />
         <Doubts id={room.id} />
         <div className="row between"><h2>Last two weeks</h2><button type="button" className="btn primary" onClick={() => setAdding(true)}>Give homework</button></div>
         {!days.length && <p>No homework yet. Give the first one and parents will see it at once.</p>}

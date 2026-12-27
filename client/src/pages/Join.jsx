@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import { api } from '../api.js';
 import { errorText, LangButton, useLang } from '../lang.jsx';
+import { Sky } from '../sky.jsx';
 import { ErrorNote, useAction, useLoad } from '../ui.jsx';
 
 export function Join() {
@@ -50,5 +51,5 @@ export function Join() {
       </>
     );
   }
-  return <div className="cover"><header className="cover-top"><b>easyStudy</b><LangButton /></header><main className="cover-main"><div className="label">{body}</div></main></div>;
+  return <div className="cover"><Sky /><header className="cover-top"><b>easyStudy</b><LangButton /></header><main className="cover-main"><div className="label">{body}</div></main></div>;
 }

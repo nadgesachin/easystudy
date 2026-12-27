@@ -5,6 +5,7 @@ import { canSpeak, hush, say } from '../bot/speech.js';
 import { Confetti, SubjectIcon, subjectLook } from '../fx.jsx';
 import { Icon } from '../icons.jsx';
 import { dayName, errorText, timeText, useLang } from '../lang.jsx';
+import { Kite } from '../sky.jsx';
 import { ErrorNote, REASONS, useAction } from '../ui.jsx';
 
 const ANSWERS = [
@@ -53,11 +54,13 @@ export function Deck({ child, day, reload }) {
 
   return (
     <section className="deck" aria-label={dayName(day.dueOn, lang)}>
-      <div className="deck-steps">
-        {items.map((i, n) => (
-          <button type="button" key={i.id} className={`${subjectLook(i.subject).tone}${complete(answers[i.id]) ? (answers[i.id].answer === 'not_done' ? ' later' : ' ok') : ''}`} aria-current={n === step ? 'step' : undefined} aria-label={i.subject} onClick={() => go(n)}><SubjectIcon name={i.subject} /></button>
-        ))}
-        <button type="button" className={`last${isSigned ? ' ok' : ''}`} disabled={!ready} aria-current={step === items.length ? 'step' : undefined} aria-label={t('साइन', 'Sign')} onClick={() => go(items.length)}><Icon name="check" /></button>
+      <div className="kite-steps">
+        {items.map((i, n) => {
+          const a = answers[i.id];
+          const state = !complete(a) ? 'waiting' : a.answer === 'not_done' ? 'low' : 'up';
+          return <button type="button" key={i.id} className={state} style={{ '--i': n }} aria-current={n === step ? 'step' : undefined} onClick={() => go(n)}><Kite n={n} pale={state !== 'up'} /><span>{i.subject}</span></button>;
+        })}
+        <button type="button" className={`last${isSigned ? ' ok' : ''}`} disabled={!ready} aria-current={step === items.length ? 'step' : undefined} onClick={() => go(items.length)}><Icon name="check" /><span>{t('साइन', 'Sign')}</span></button>
       </div>
       {step < items.length
         ? <Card key={items[step].id} item={items[step]} answer={answers[items[step].id] ?? {}} back={back} set={(value, move) => set(items[step].id, value, move)} next={() => go(after(answers))} />

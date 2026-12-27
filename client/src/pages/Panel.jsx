@@ -4,8 +4,9 @@ import { api } from '../api.js';
 import { understand } from '../bot/commands.js';
 import { line } from '../bot/lines.js';
 import { canListen, hush, listen, say, useHasVoice } from '../bot/speech.js';
-import { Confetti, CountUp, SubjectIcon, subjectLook, Tree } from '../fx.jsx';
+import { Confetti, CountUp, SubjectIcon, subjectLook } from '../fx.jsx';
 import { dayName } from '../lang.jsx';
+import { Kite, Sky } from '../sky.jsx';
 import { Dialog, ErrorNote, Goal, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
 
 const HISTORY = 6;
@@ -24,7 +25,7 @@ export function Panel({ device = null }) {
   const [voice, setVoice] = useState(savedVoice);
   const [day, setDay] = useState(null);
   const { data, error, reload } = useLoad(`/classes/${id}/panel${day ? `?day=${day}` : ''}`);
-  const [scene, setScene] = useState('tree'); // tree, stars, question or rest
+  const [scene, setScene] = useState('kites'); // kites, question or rest
   const [party, setParty] = useState(0);
   const [lucky, setLucky] = useState(false);
   const [activity, setActivity] = useState(null);
@@ -53,10 +54,10 @@ export function Panel({ device = null }) {
   useEffect(() => hush, []);
   useEffect(() => () => ear?.stop(), [ear]);
   // A new day or voice starts clean.
-  useEffect(() => { quiet(); setSaid(null); setScene('tree'); given.current.clear(); }, [data?.day, voice]);
+  useEffect(() => { quiet(); setSaid(null); setScene('kites'); given.current.clear(); }, [data?.day, voice]);
 
   if (!data) return <Loading error={error} signIn={device ? '/panel' : '/staff'} />;
-  if (!data.day) return <div className="panel"><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
+  if (!data.day) return <div className="panel"><Sky /><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
 
   const done = data.students.filter((s) => s.status === 'done');
   const rest = data.students.filter((s) => s.status === 'not_done');
@@ -84,7 +85,7 @@ export function Panel({ device = null }) {
 
   const readDone = () => {
     if (data.open) return tell('open');
-    setScene('stars');
+    setScene('kites');
     if (!done.length) return tell('none');
     if (allDone) return tell('allDone');
     return tell('done', { n: done.length, names: namesOf(done) });
@@ -106,7 +107,7 @@ export function Panel({ device = null }) {
     return tell('activity', { name: student.name.split(' ')[0], activity: text });
   };
   const praise = (student) => { setParty((n) => n + 1); return tell('praise', { name: student.name.split(' ')[0] }); };
-  const showTree = () => { setScene('tree'); return tell('tree', { n: done.length }); };
+  const showKites = () => { setScene('kites'); return tell('kites', { n: done.length }); };
   const showQuestion = () => {
     if (data.open) return tell('open');
     if (!doubts.length) return tell('noQuestion');
@@ -157,8 +158,8 @@ export function Panel({ device = null }) {
       case 'hello': return tell('hello');
       case 'done': return readDone();
       case 'rest': return readRest();
-      case 'hideRest': return setScene('tree');
-      case 'tree': return showTree();
+      case 'hideRest': return setScene('kites');
+      case 'kites': return showKites();
       case 'question': return showQuestion();
       case 'lucky': return openLucky();
       case 'activity': return activityFor(command.rollNo);
@@ -204,52 +205,24 @@ export function Panel({ device = null }) {
 
   return (
     <div className="panel">
+      <Sky />
       <header className="panel-top">
         {device ? <span className="brand"><b>easyStudy</b></span> : <Link to={`/class/${id}`} className="brand">← <b>easyStudy</b></Link>}
+        <h1>Class {data.className}</h1>
+        <p>{dayName(data.day)}</p>
         <div className="row">
           <button type="button" className="btn ghost-light" disabled={!data.previousDay} onClick={() => goTo(data.previousDay)}>← Previous day</button>
           <button type="button" className="btn ghost-light" disabled={!data.nextDay} onClick={() => goTo(data.nextDay)}>Next day →</button>
           <button type="button" className="btn ghost-light" onClick={switchVoice}>Bot voice: {voice === 'hi' ? 'Hindi' : 'English'}</button>
         </div>
       </header>
-      <div className="panel-body">
-        <aside>
-          <p className="bubble" role="status" key={said ?? greeting}>{said ?? greeting}</p>
-          <Notebook mood={done.length >= rest.length ? 'happy' : 'calm'} talking={talking} />
-          {talking
-            ? <button type="button" className="btn light big" onClick={quiet}>Stop</button>
-            : <button type="button" className="btn accent big" onClick={readDone}>Read the list</button>}
-          {!hasVoice && <small className="light-note">This panel has no {voice === 'hi' ? 'Hindi' : 'English'} voice, so the bot may stay silent. Add one in the device’s text-to-speech settings.</small>}
-          <Goal goal={data.goal} />
-        </aside>
-        <main>
-          <div className="label wide-label">
-            <h1>Class {data.className}</h1>
-            <p><b>{dayName(data.day)}</b> <span>{data.homework.map((h) => h.subject).join(', ')}</span></p>
-          </div>
+      <main>
           <ErrorNote>{action.error && (action.error.code === 'no_one' ? 'No one has finished yet' : action.error.message)}</ErrorNote>
-          <nav className="scenes" aria-label="Show">
-            {[['tree', 'Class tree', showTree], ['stars', 'Stars', readDone], ...(doubts.length ? [['question', 'Stuck questions', showQuestion]] : []), ...(data.open || allDone ? [] : [['rest', 'Still to finish', readRest]])].map(([key, name, open]) => (
-              <button type="button" key={key} aria-current={scene === key ? 'true' : undefined} onClick={open}>{name}</button>
-            ))}
-          </nav>
           <div className="scene" key={scene + data.day}>
-            {scene === 'tree' && (
-              <section className="tree-scene">
-                <Tree done={done.length} total={counted} label={`${done.length} of ${counted} leaves are green`} />
-                <div>
-                  <p className="huge"><CountUp to={done.length} /><small> / {counted}</small></p>
-                  <h2>{allDone && !data.open ? 'The whole tree is green!' : 'green leaves'}</h2>
-                  <p>One leaf for each child who finished. {data.open ? 'New leaves open as parents sign.' : allDone ? 'Look, it even has fruit!' : 'Can we fill the whole tree tomorrow?'}</p>
-                </div>
-              </section>
-            )}
-            {scene === 'stars' && (
-              <section>
-                <h2>Today’s stars <b>{done.length}</b></h2>
-                <ul className="names">{done.map((s, i) => <li key={s.id} className="done" style={{ '--i': i }}><button type="button" onClick={() => praise(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
-                <p>Tap a name for a cheer</p>
-              </section>
+            {scene === 'kites' && (
+              <ul className="kite-sky" style={{ '--columns': Math.max(4, Math.ceil(done.length / Math.max(1, Math.round(Math.sqrt(done.length / 4.3))))) }}>{done.map((s, i) => (
+                <li key={s.id} style={{ '--i': i }}><button type="button" onClick={() => praise(s)}><Kite n={i} /><b>{s.name.split(' ')[0]}</b></button></li>
+              ))}</ul>
             )}
             {scene === 'question' && (
               <section>
@@ -281,8 +254,19 @@ export function Panel({ device = null }) {
             )}
           </div>
           {(party > 0 || (allDone && !data.open)) && <Confetti key={party} pieces={60} />}
-          <div className="dock">
+      </main>
+      <footer className="dock">
+        <div className="bot">
+          <Notebook mood={done.length >= rest.length ? 'happy' : 'calm'} talking={talking} />
+          <p className="bubble" role="status" key={said ?? greeting}>{said ?? greeting}</p>
+        </div>
+        <div className="flying"><b><CountUp to={done.length} /></b><span>of {counted} kites<br />are flying</span></div>
+        <div className="controls">
             <div className="panel-actions">
+              {talking ? <button type="button" className="btn light big" onClick={quiet}>Stop</button> : <button type="button" className="btn primary big" onClick={readDone}>Read the list</button>}
+              {scene !== 'kites' && <button type="button" className="btn light big" onClick={showKites}>Kites</button>}
+              {doubts.length > 0 && scene !== 'question' && <button type="button" className="btn light big" onClick={showQuestion}>Stuck questions</button>}
+              {!data.open && !allDone && scene !== 'rest' && <button type="button" className="btn light big" onClick={readRest}>Still to finish</button>}
               <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>Lucky check</button>
               <button type="button" className="btn light big" onClick={() => tell('joke')}>Joke</button>
             </div>
@@ -292,9 +276,10 @@ export function Panel({ device = null }) {
               <button type="submit" className="btn light big" disabled={action.busy || !text.trim()}>Ask</button>
               {canListen && <small className="light-note">To understand speech, the browser may send the sound to its maker’s servers.</small>}
             </form>
-          </div>
-        </main>
-      </div>
+            {!hasVoice && <small className="light-note">This panel has no {voice === 'hi' ? 'Hindi' : 'English'} voice, so the bot may stay silent. Add one in the device’s text-to-speech settings.</small>}
+        </div>
+        <Goal goal={data.goal} />
+      </footer>
 
       {lucky && data.lucky && (
         <Dialog wide title="Today’s lucky names! Show your notebooks" onClose={() => setLucky(false)}>

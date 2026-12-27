@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { readTeachers } from '../classList.js';
 import { saveLogins } from '../loginSheet.js';
 import { dayName } from '../lang.jsx';
+import { Kite } from '../sky.jsx';
 import { SchoolReport } from './SchoolReport.jsx';
 import { SchoolToday } from './SchoolToday.jsx';
 import { Dialog, ErrorNote, Field, Loading, StaffPage, Stat, useAction, useLoad } from '../ui.jsx';
@@ -97,12 +98,13 @@ export function SchoolList() {
           ))}</div>
           <input className="search" type="search" aria-label="Search by name, code or block" placeholder="Search name, code or block" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <div className="school-grid">{shown.map((s) => (
-          <Link key={s.id} to={`/schools/${s.id}`} className="school-card">
+        <div className="school-grid">{shown.map((s, i) => (
+          <Link key={s.id} to={`/schools/${s.id}`} className={`school-card${s.week ? ' live' : ''}`}>
+            <Kite n={i} pale={!s.week} tail={false} />
             <h3>{s.name}</h3>
             <p className="chips"><span>{s.code}</span>{s.block && <span>{s.block}</span>}</p>
             {s.classes > 0 ? <p className="school-numbers"><span><b>{s.classes}</b> {s.classes === 1 ? 'class' : 'classes'}</span><span><b>{s.students}</b> students</span><span><b>{s.registered}</b> registered</span></p> : <p>No class yet</p>}
-            <p className={`school-foot${s.week ? ' live' : ''}`}><span>Last homework: {s.last ? ago(s.last) : 'never'}</span><span>Login: {LOGIN[s.login].toLowerCase()}</span></p>
+            <p className="school-foot"><span>Last homework: {s.last ? ago(s.last) : 'never'}</span><span>Login: {LOGIN[s.login].toLowerCase()}</span></p>
           </Link>
         ))}</div>
         {!shown.length && <p>No school matches.</p>}

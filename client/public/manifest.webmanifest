@@ -3,8 +3,8 @@
   "short_name": "easyStudy",
   "start_url": "/parent",
   "display": "standalone",
-  "background_color": "#2b3fc4",
-  "theme_color": "#2b3fc4",
+  "background_color": "#0f78d1",
+  "theme_color": "#0f78d1",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }

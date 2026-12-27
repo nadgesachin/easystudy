@@ -90,7 +90,7 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
   const now = today();
   const homework = await Homework.find({
     classroom: { $in: children.map((c) => c.classroom._id) }, dueOn: { $gte: addDays(now, -PENDING_DAYS) },
-  }).sort('dueOn createdAt').lean();
+  }).sort('dueOn createdAt _id').lean();
   const signOffs = await SignOff.find({
     homework: { $in: homework.map((h) => h._id) }, student: { $in: children.map((c) => c._id) },
   }).lean();

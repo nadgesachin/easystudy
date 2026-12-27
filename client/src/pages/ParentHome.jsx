@@ -5,6 +5,7 @@ import { dayName, errorText, LangButton, timeText, useLang } from '../lang.jsx';
 import { CountUp, ProgressView } from '../fx.jsx';
 import { Icon } from '../icons.jsx';
 import { forgetPhone, Reminder } from '../Reminder.jsx';
+import { Kite, Sky } from '../sky.jsx';
 import { ErrorNote, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
 import { Deck } from './Deck.jsx';
 import { KidView } from './KidView.jsx';
@@ -19,6 +20,7 @@ export function ParentHome() {
   const signOut = async () => { await forgetPhone(); await api.post('/auth/logout', { kind: 'parent' }); reload(); };
   return (
     <div className="diary">
+      <Sky />
       <header className="cover-top"><b>easyStudy</b><div className="row"><LangButton /><button type="button" className="btn ghost-light" onClick={signOut}>{t('बाहर निकलें', 'Sign out')}</button></div></header>
       {data.children.length > 1 && (
         <nav className="kids" aria-label={t('बच्चे', 'Children')}>{data.children.map((c) => <button type="button" key={c.id} aria-current={c.id === child.id ? 'true' : undefined} onClick={() => setChildId(c.id)}>{c.name}</button>)}</nav>
@@ -37,7 +39,7 @@ function ParentSignIn({ onDone }) {
     await onDone();
   });
   return (
-    <div className="cover">
+    <div className="cover"><Sky />
       <header className="cover-top"><b>easyStudy</b><LangButton /></header>
       <main className="cover-main">
         <Notebook />
@@ -82,18 +84,18 @@ function Child({ child, reload }) {
                 <div className="day-pick">
                   {child.days.length > 1
                     ? child.days.map((d) => <button type="button" key={d.dueOn} aria-pressed={d === day} onClick={() => setDueOn(d.dueOn)}>{dayName(d.dueOn, lang)}</button>)
-                    : <h2>{dayName(day.dueOn, lang)} {t('के लिए', 'homework')}</h2>}
+                    : <h2 className="pill">{dayName(day.dueOn, lang)} {t('के लिए', 'homework')}</h2>}
                 </div>
                 <Deck key={day.dueOn} child={child} day={day} reload={refresh} />
               </>
             ) : <section className="sheet empty"><Notebook /><h2>{t('आज कोई होमवर्क नहीं है', 'No homework today')}</h2><p>{t('टीचर के होमवर्क देते ही यहाँ दिखेगा।', 'It will show here as soon as the teacher gives it.')}</p></section>}
-            {progress && <button type="button" className="show-kid" onClick={() => setKid(true)}><Icon name="star" /><span><b>{t('बच्चे को दिखाएँ', 'Show your child')}</b><small>{t('उनके स्टार और शाबाशी', 'Their stars and a well done')}</small></span></button>}
+            {progress && <button type="button" className="show-kid" onClick={() => setKid(true)}><Kite n={2} tail={false} /><span><b>{t('बच्चे को दिखाएँ', 'Show your child')}</b><small>{t('उनकी पतंगें और शाबाशी', 'Their kites and a well done')}</small></span></button>}
             <Reminder />
           </>
         )}
         {tab === 'progress' && (
           <>
-            <section className="sheet"><h2>{t('पिछले 5 हफ़्ते', 'The last 5 weeks')}</h2>{progress ? <ProgressView progress={progress} name={child.name.split(' ')[0]} t={t} lang={lang} /> : <p role={error ? 'alert' : 'status'}>{error ? errorText(error, t) : t('रुकिए…', 'Please wait…')}</p>}</section>
+            <section className="sheet field-sheet"><h2>{t('पिछले 5 हफ़्ते', 'The last 5 weeks')}</h2>{progress ? <ProgressView progress={progress} name={child.name.split(' ')[0]} t={t} lang={lang} /> : <p role={error ? 'alert' : 'status'}>{error ? errorText(error, t) : t('रुकिए…', 'Please wait…')}</p>}</section>
             {child.pending.length > 0 && (
               <section className="sheet">
                 <h2>{t('पुराना बाकी काम', 'Older unfinished work')}</h2>

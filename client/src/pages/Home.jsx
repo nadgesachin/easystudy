@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import { Kite, Sky } from '../sky.jsx';
 import { ErrorNote, Field, Loading, Notebook, PasswordForm, StaffPage, useAction, useLoad } from '../ui.jsx';
+
+const Flyer = () => <div className="flyer" aria-hidden="true">{[0, 2, 3, 1].map((n) => <Kite key={n} n={n} />)}<Notebook /></div>;
 
 export function Home() {
   return (
-    <div className="cover">
+    <div className="cover"><Sky />
       <header className="cover-top"><b>easyStudy</b></header>
       <main className="cover-main">
-        <Notebook />
+        <Flyer />
         <div className="label">
           <h1>Homework diary</h1>
           <p>Who are you?</p>
@@ -42,7 +45,7 @@ function SignIn({ admin, onDone }) {
     run(async () => { await api.post('/auth/login', form); await onDone(); });
   };
   return (
-    <div className="cover">
+    <div className="cover"><Sky />
       <header className="cover-top"><Link to="/"><b>easyStudy</b></Link></header>
       <main className="cover-main">
         <form className="label" onSubmit={submit}>
@@ -62,7 +65,7 @@ function SignIn({ admin, onDone }) {
 
 function FirstPassword({ onDone }) {
   return (
-    <div className="cover">
+    <div className="cover"><Sky />
       <header className="cover-top"><b>easyStudy</b></header>
       <main className="cover-main">
         <div className="label">
@@ -84,9 +87,9 @@ function MyClasses({ name }) {
     <StaffPage title={`Hello, ${name}`}>
       {!data.length && <p>No class is linked to you yet. Ask your school admin to add one.</p>}
       <div className="cards">
-        {data.map((c) => (
+        {data.map((c, i) => (
           <button type="button" key={c.id} className="class-card" onClick={() => navigate(`/class/${c.id}`)}>
-            <strong>{c.name}</strong><span>{c.subjects.length ? c.subjects.join(', ') : c.school}</span>
+            <Kite n={i} tail={false} /><strong>{c.name}</strong><span>{c.subjects.length ? c.subjects.join(', ') : c.school}</span>
           </button>
         ))}
       </div>

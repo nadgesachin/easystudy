@@ -1,5 +1,5 @@
 /* Moving parts shared by all pages. Motion always says something: a stamp lands when a parent signs,
-   a leaf opens for finished work. Only transform and opacity move, so old phones stay smooth. */
+   a kite goes up for finished work. Only transform and opacity move, so old phones stay smooth. */
 :root {
   --violet: #6a4be0; --violet-bg: #ece7ff; --coral: #c8401f; --coral-bg: #ffe6dc; --teal: #0b7480; --teal-bg: #d8f3f4;
   --olive: #4a7413; --olive-bg: #e8f5d3; --pink: #b32673; --pink-bg: #ffe1f0;
@@ -19,7 +19,7 @@
 @keyframes fill-ring { from { stroke-dashoffset: 100; } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes flicker { 0%, 100% { transform: rotate(-2deg) scale(1); } 50% { transform: rotate(3deg) scale(1.07); } }
-@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgb(43 63 196 / .45); } 60% { box-shadow: 0 0 0 16px rgb(43 63 196 / 0); } }
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgb(35 134 47 / .5); } 60% { box-shadow: 0 0 0 16px rgb(35 134 47 / 0); } }
 
 .confetti { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
 .confetti i { position: absolute; top: 0; left: var(--x); width: 10px; height: 16px; border-radius: 2px; animation: fall var(--time) var(--wait) ease-in both; }
@@ -29,19 +29,15 @@
 .ring .fill[style*='--to: 100;'], .ring .fill[style='--to: 100'] { opacity: 0; }
 .ring > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; } .ring b { font: 700 25px/1 var(--display); } .ring small { font-size: 14px; }
 
-.tree { display: block; width: 100%; } .tree .ground { fill: rgb(22 32 92 / .22); } .tree .trunk { fill: #9a6236; }
-.tree .leaf { fill: rgb(255 255 255 / .2); } .tree .leaf.on { transform-box: fill-box; transform-origin: 50% 100%; animation: pop .55s calc(var(--i) * 45ms) var(--spring) both; }
-.tree .fruits circle { fill: #ff5a4f; stroke: #fff; stroke-width: 2; transform-box: fill-box; transform-origin: 50% 0; animation: pop .6s 2.6s var(--spring) both; }
 
-.cell { position: relative; display: grid; place-content: center; aspect-ratio: 1; border-radius: 9px; background: var(--soft); font-style: normal; } .cell i { font-style: normal; line-height: 1; }
-.cell.done { background: var(--good); color: #fff; } .cell.not_done { background: #fff; box-shadow: inset 0 0 0 2px var(--quiet); color: var(--quiet); } .cell.unsigned { background: var(--wait-bg); color: var(--wait); font-weight: 600; } .cell.excused, .cell.absent { background: var(--rule); color: var(--quiet); } .cell.now { outline: 3px solid var(--yellow); outline-offset: 1px; }
-.day-grid { display: grid; gap: 6px; max-width: 460px; } .week { display: grid; grid-template-columns: 58px repeat(6, 1fr); gap: 6px; align-items: center; } .week b { text-align: center; color: var(--quiet); } .week .cell { animation: pop .4s calc(var(--i) * 18ms) var(--spring) both; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; } .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend .cell { width: 24px; border-radius: 6px; font-size: 14px; }
+.cell { position: relative; display: grid; place-content: center; aspect-ratio: 1; border-radius: 50%; background: rgb(255 255 255 / .28); font-style: normal; } .cell i { font-style: normal; line-height: 1; }
+.cell.done { background: var(--yellow); color: var(--ink); box-shadow: inset 0 -5px 0 #dfa300; } .cell.not_done { background: #fff; box-shadow: inset 0 -5px 0 #c4d9e6; color: var(--ink); } .cell.unsigned { background: #fff; color: var(--wait); font-weight: 600; box-shadow: inset 0 0 0 3px var(--yellow); } .cell.excused, .cell.absent { background: #bfe3f7; color: var(--ink); } .cell.now { outline: 3px solid var(--ink); outline-offset: 2px; }
+.day-grid { display: grid; gap: 8px; max-width: 520px; padding: 14px 14px 18px; border-radius: 24px; background: linear-gradient(#8bdd58, #5fc443); } .week { display: grid; grid-template-columns: 58px repeat(6, 1fr); gap: 8px; align-items: center; } .week b, .week small { color: var(--ink); } .week b { text-align: center; } .week .cell { animation: pop .4s calc(var(--i) * 18ms) var(--spring) both; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; } .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend .cell { width: 26px; box-shadow: inset 0 0 0 2px var(--quiet) !important; font-size: 14px; }
 .progress-top { display: flex; align-items: center; gap: 16px; } .badges { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.badge { display: grid; align-content: center; padding: 12px 14px; border-radius: 14px; line-height: 1.25; animation: rise .5s var(--calm) both; } .badge b { font: 700 34px/1 var(--display); } .badge.fire { background: var(--coral-bg); color: #8d2a11; } .badge.star { background: var(--yellow); }
+.badge { display: grid; align-content: center; padding: 12px 14px; border-radius: 14px; line-height: 1.25; animation: rise .5s var(--calm) both; } .badge b { font: 700 34px/1 var(--display); } .badge.fire { background: #ff8fa1; color: var(--ink); } .badge.star { background: var(--yellow); }
 .bars { display: grid; gap: 10px; } .bars li { display: grid; grid-template-columns: 24px 92px 1fr auto; align-items: center; gap: 10px; } .bars .icon { color: var(--tone); }
 .bar { height: 14px; border-radius: 7px; background: var(--soft); overflow: hidden; } .bar i { display: block; width: 100%; height: 100%; border-radius: 7px; background: var(--tone, var(--cover)); transform: scaleX(var(--to)); transform-origin: 0 50%; animation: grow-x .9s var(--calm); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
-.cover .notebook { animation: sway 3s ease-in-out infinite; transform-origin: 50% 95%; } .cover .label { animation: rise .5s var(--calm) both; } .cover .label .btn { transition: transform .2s var(--spring); } .cover .label .btn:hover { transform: translateX(6px); }

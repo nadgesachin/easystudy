@@ -50,36 +50,6 @@ export function Confetti({ pieces = 44 }) {
   );
 }
 
-const LEAVES = 60;
-// Leaves sit on a sunflower spiral inside the crown, so any number of them looks like a tree.
-const SPOTS = Array.from({ length: LEAVES }, (_, i) => {
-  const r = Math.sqrt((i + 0.6) / LEAVES);
-  const a = i * 2.39996;
-  return { x: 150 + Math.cos(a) * r * 112, y: 112 + Math.sin(a) * r * 84, turn: (a * 57.3) % 360 };
-});
-const GREENS = ['#2fa866', '#46bd78', '#1f8f55', '#6ccf8c'];
-
-/** One leaf for each finished piece of work. Nobody can see whose leaf is missing. */
-export function Tree({ done, total, label }) {
-  // Large classes share the same crown: the share of leaves stays true.
-  const full = Math.min(LEAVES, Math.max(1, total));
-  const shown = total > LEAVES ? Math.round((done / total) * LEAVES) : done;
-  const order = SPOTS.slice(0, full);
-  const complete = total > 0 && done >= total;
-  return (
-    <svg className={`tree${complete ? ' full' : ''}`} viewBox="26 12 248 276" role="img" aria-label={label}>
-      <ellipse className="ground" cx="150" cy="276" rx="96" ry="11" />
-      <path className="trunk" d="M138 276c6-40 4-70-2-98-10-10-26-16-38-34 18 10 30 14 38 18-2-22-6-40-14-58 14 14 22 32 26 50 6-20 14-36 28-50-8 20-14 38-14 60 10-6 22-10 36-24-8 20-24 30-34 40-6 30-6 58 0 96z" />
-      <g>{order.map((s, i) => (
-        <g key={i} transform={`translate(${s.x} ${s.y}) rotate(${s.turn})`}>
-          <path className={i < shown ? 'leaf on' : 'leaf'} style={{ '--i': i, fill: i < shown ? GREENS[i % 4] : undefined }} d="M0 16C-14 6-13-10 0-19 13-10 14 6 0 16z" />
-        </g>
-      ))}</g>
-      {complete && <g className="fruits">{[4, 13, 24, 9, 31].filter((i) => i < full).map((i) => <circle key={i} cx={SPOTS[i].x} cy={SPOTS[i].y + 8} r="8" />)}</g>}
-    </svg>
-  );
-}
-
 const SUBJECTS = [
   [/math|ganit|गणित/i, 'violet', 'M5 7h6M8 4v6M14 7h5M5.5 15.5l5 5M10.5 15.5l-5 5M14 16h5M14 20h5'],
   [/hindi|हिं|marathi|gujarati|sanskrit/i, 'coral', 'M4 6h16M9 6v12M9 12h5a3 3 0 010 6M17 6v13'],
@@ -131,7 +101,7 @@ export function ProgressView({ progress: p, name, t = (_hi, en) => en, lang = 'e
         <Ring value={p.week.days ? (p.week.done / p.week.days) * 100 : 0} label={t(`इस हफ़्ते ${p.week.days} में से ${p.week.done} दिन पूरे`, `${p.week.done} of ${p.week.days} days finished this week`)}><b>{p.week.done}/{p.week.days}</b><small>{t('इस हफ़्ते', 'this week')}</small></Ring>
         <div className="badges">
           <p className="badge fire"><b><CountUp to={p.streak} /></b><span>{t('दिन लगातार', p.streak === 1 ? 'day in a row' : 'days in a row')}</span></p>
-          <p className="badge star"><b><CountUp to={p.stars} /></b><span>{t('स्टार, 5 हफ़्ते में', 'stars in 5 weeks')}</span></p>
+          <p className="badge star"><b><CountUp to={p.stars} /></b><span>{t('पतंगें, 5 हफ़्ते में', 'kites in 5 weeks')}</span></p>
         </div>
       </div>
       <DayGrid from={p.from} today={p.today} days={p.days} lang={lang} names={names} />

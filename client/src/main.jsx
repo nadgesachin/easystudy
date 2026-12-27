@@ -1,12 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import '@fontsource-variable/fredoka';
 import '@fontsource/baloo-2/600.css';
 import '@fontsource/baloo-2/700.css';
 import '@fontsource/mukta/400.css';
 import '@fontsource/mukta/600.css';
 import './styles.css';
 import './css/fx.css';
+import './css/base.css';
 import './css/parent.css';
 import './css/staff.css';
 import './css/panel.css';

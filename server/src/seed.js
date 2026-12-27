@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
-  Challenge, ClassRoom, Homework, HomeworkFile, LuckyCheck, Parent, School, SignOff, Student, User,
+  Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User,
 } from './models.js';
 import { addDays, closesAt, isSunday, nextSchoolDay, today } from './dates.js';
 import { syncSchools } from './schools/source.js';
@@ -17,6 +17,7 @@ const WORK = {
   English: ['Read lesson 5 and write 5 new words', 'Write 5 sentences about your school', 'Learn the poem', 'Exercise B, page 31'],
 };
 const SUBJECTS = Object.keys(WORK);
+const ASK = { Maths: 'Ask your child to say one table aloud', Hindi: 'Ask what the lesson was about', English: 'Ask for the meaning of two new words' };
 
 /** Repeatable random numbers, so the demo looks the same every time. */
 function randomFrom(seed) {
@@ -36,7 +37,7 @@ export async function seed() {
   if (!/^(easystudy|test)/.test(name)) throw new Error(`Refusing to erase database "${name}": its name must start with "easystudy"`);
   // A database where real people have accounts is never emptied, whatever it is called.
   if (await User.exists({ email: { $not: /@demo\.test$/ } })) throw new Error('Refusing to erase: this database has real accounts');
-  const all = [Challenge, ClassRoom, Homework, HomeworkFile, LuckyCheck, Parent, School, SignOff, Student, User];
+  const all = [Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User];
   await Promise.all(all.map((m) => m.deleteMany({})));
   await Promise.all(all.map((m) => m.init()));
   // The dummy data needs schools even when the portal cannot be reached.
@@ -65,7 +66,7 @@ export async function seed() {
   const homework = await Homework.create(dues.flatMap((dueOn, n) => {
     let given = addDays(dueOn, -1);
     if (isSunday(given)) given = addDays(given, -1);
-    return SUBJECTS.map((subject) => ({ classroom: room._id, subject, title: WORK[subject][n % 4], assignedOn: given, dueOn }));
+    return SUBJECTS.map((subject) => ({ classroom: room._id, subject, title: WORK[subject][n % 4], minutes: 8, ask: ASK[subject], assignedOn: given, dueOn }));
   }));
 
   const random = randomFrom(7);
@@ -73,17 +74,20 @@ export async function seed() {
   const signOffs = [];
   for (const dueOn of dues.filter((d) => d <= today())) {
     const items = homework.filter((h) => h.dueOn === dueOn);
+    let question = 0;
     students.forEach((s, i) => {
       if (random() < 0.05) return; // the parent forgot to sign
       const finished = random() < effort[i];
       const missedOne = Math.floor(random() * items.length);
       items.forEach((h, k) => {
         const done = finished || k !== missedOne;
+        const reason = done ? null : random() < 0.6 ? 'not_understood' : 'other';
         signOffs.push({
           homework: h._id, student: s._id, via: 'dummy',
           signedAt: new Date(closesAt(dueOn).getTime() - (9 + random() * 3) * 3600000),
           answer: done ? (random() < 0.8 ? 'self' : 'helped') : 'not_done',
-          ...(!done && { reason: random() < 0.6 ? 'not_understood' : 'other' }),
+          ...(reason && { reason }),
+          ...(reason === 'not_understood' && { stuck: `Question ${[3, 5][(question += 1) % 2]}`, ...(dueOn < addDays(today(), -2) && { explainedAt: closesAt(dueOn) }) }),
         });
       });
     });

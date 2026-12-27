@@ -118,6 +118,10 @@ const homework = new Schema({
   details: text(2000, { default: '' }),
   assignedOn: { type: String, required: true },
   dueOn: { type: String, required: true },
+  // About how long it takes, so that a class never gets too much. Empty when the teacher did not say.
+  minutes: { type: Number, min: 1, max: 240 },
+  // One small question a parent can ask the child, also a parent who cannot read the homework.
+  ask: text(160),
   file: ref('HomeworkFile'),
   by: ref('User'),
 }, { timestamps: true });
@@ -144,13 +148,16 @@ export const Pairing = model('Pairing', new Schema({
 
 export const ANSWERS = ['self', 'helped', 'not_done'];
 export const REASONS = ['not_understood', 'ill', 'away', 'other'];
-export const MARKS = ['verified', 'not_done', 'excused'];
+export const MARKS = ['verified', 'not_done', 'excused', 'absent'];
 
 const signOff = new Schema({
   homework: ref('Homework', { required: true }),
   student: ref('Student', { required: true, index: true }),
   answer: { type: String, enum: ANSWERS },
   reason: { type: String, enum: REASONS },
+  // Not understood: which question, in the parent's words, and when the teacher explained it again.
+  stuck: text(80),
+  explainedAt: Date,
   via: { type: String, enum: ['passkey', 'diary', 'dummy'] },
   parent: ref('Parent'),
   credentialId: String,
@@ -179,3 +186,25 @@ const luckyCheck = new Schema({
 }, { timestamps: true });
 luckyCheck.index({ classroom: 1, day: 1 }, { unique: true });
 export const LuckyCheck = model('LuckyCheck', luckyCheck);
+
+/** What the class teacher does for a child who falls behind. The notes are for the class teacher only. */
+export const STEPS = ['talked', 'called', 'met', 'plan'];
+export const OUTCOMES = ['better', 'left', 'other_help'];
+const supportCase = new Schema({
+  classroom: ref('ClassRoom', { required: true }),
+  student: ref('Student', { required: true }),
+  steps: [{ _id: false, kind: { type: String, enum: STEPS, required: true }, note: text(300), by: text(80), at: Date }],
+  openedAt: { type: Date, required: true },
+  lastStepAt: { type: Date, required: true },
+  closedAt: Date,
+  outcome: { type: String, enum: OUTCOMES },
+}, { timestamps: true });
+supportCase.index({ classroom: 1, closedAt: 1 });
+// One open plan per child.
+supportCase.index({ student: 1 }, { unique: true, partialFilterExpression: { outcome: null } });
+export const SupportCase = model('SupportCase', supportCase);
+
+/** Who changed what in a school. Nobody can edit it, and entries leave by themselves after a year. */
+const change = new Schema({ school: ref('School', { required: true }), by: text(80), role: String, what: text(200), at: { type: Date, required: true, expires: 365 * 86400 } });
+change.index({ school: 1, at: -1 });
+export const Change = model('Change', change);

@@ -1,7 +1,7 @@
 import { sendNotification } from 'web-push';
 import { config } from './config.js';
 import { Homework, Parent, SignOff, Student } from './models.js';
-import { isOpen, istTime, today } from './dates.js';
+import { isOpen, isSaturday, istTime, today } from './dates.js';
 import { statusOf } from './status.js';
 
 export const reminderOn = () => Boolean(config.push.publicKey && config.push.privateKey);
@@ -28,6 +28,14 @@ const MESSAGES = {
   notice: {
     hi: { title: 'टीचर का मैसेज', body: 'पढ़ने के लिए easyStudy खोलें।' },
     en: { title: 'Message from the teacher', body: 'Open easyStudy to read it.' },
+  },
+  explained: {
+    hi: { title: 'टीचर ने फिर से समझाया', body: 'जो सवाल समझ नहीं आया था, वह आज क्लास में समझाया गया।' },
+    en: { title: 'The teacher explained it again', body: 'The question that was hard was explained in class today.' },
+  },
+  weekly: {
+    hi: { title: 'हफ़्ते का सार तैयार है', body: 'इस हफ़्ते होमवर्क कैसा रहा, easyStudy में देखें।' },
+    en: { title: 'The week at a glance', body: 'Open easyStudy to see how homework went this week.' },
   },
   started: {
     hi: { title: 'रिमाइंडर चालू हो गया', body: `साइन करना बाकी होगा तो शाम ${clockTime(config.reminderTime)} बजे याद दिलाएँगे।` },
@@ -57,7 +65,7 @@ export async function notify(parentId, phone, kind) {
   }
 }
 
-/** Reminds each parent at most once a day, and only if some open homework is not signed. */
+/** At most one message a day: a reminder if some open homework is not signed, otherwise the week's summary on Saturday. */
 export async function sendReminders() {
   const now = istTime();
   if (!reminderOn() || now < config.reminderTime || now >= config.reminderEnd) return 0;
@@ -75,22 +83,24 @@ export async function sendReminders() {
     .map((s) => String(s._id)));
 
   let sent = 0;
-  for (const parent of parents.filter((p) => p.students.some((s) => waiting.has(String(s))))) {
+  for (const parent of parents) {
+    const kind = parent.students.some((s) => waiting.has(String(s))) ? 'reminder' : isSaturday(day) ? 'weekly' : null;
+    if (!kind) continue;
     // Claim the parent first, so two servers running together cannot both send.
     const claim = await Parent.updateOne({ _id: parent._id, remindedOn: { $ne: day } }, { $set: { remindedOn: day } });
     if (!claim.modifiedCount) continue;
-    const results = await Promise.all(parent.push.map((phone) => notify(parent._id, phone, 'reminder')));
+    const results = await Promise.all(parent.push.map((phone) => notify(parent._id, phone, kind)));
     if (results.some(Boolean)) sent += 1;
   }
   return sent;
 }
 
-/** Tells these parents' phones that a message is waiting. The message itself stays off the lock screen. */
-export async function tellParents(studentIds) {
+/** Tells these parents' phones that something is waiting. The message itself stays off the lock screen. */
+export async function tellParents(studentIds, kind = 'notice') {
   if (!reminderOn()) return;
   const parents = await Parent.find({ students: { $in: studentIds }, 'push.0': { $exists: true } }).lean();
   const phones = parents.flatMap((p) => p.push.map((phone) => [p._id, phone]));
-  for (let i = 0; i < phones.length; i += 10) await Promise.all(phones.slice(i, i + 10).map(([id, phone]) => notify(id, phone, 'notice')));
+  for (let i = 0; i < phones.length; i += 10) await Promise.all(phones.slice(i, i + 10).map(([id, phone]) => notify(id, phone, kind)));
 }
 
 export function startReminders() {

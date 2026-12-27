@@ -1,8 +1,10 @@
 import { Router } from 'express';
-import { ClassRoom, Homework, Notice, Parent, School, Student, User } from '../models.js';
+import { Change, ClassRoom, Homework, Notice, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
 import { bad, handoutPassword, HttpError, id, isObject, LOGIN_DOMAIN, need, newPassword, notFound, ownClass, str } from '../http.js';
-import { addDays, isDay, nextSchoolDay, today } from '../dates.js';
-import { className } from '../status.js';
+import { addDays, clock, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
+import { className, statusOf } from '../status.js';
+import { noteChange } from '../changes.js';
+import { weekLoad } from '../load.js';
 import { syncSchools } from '../schools/source.js';
 
 export const admin = Router();
@@ -99,6 +101,7 @@ admin.put('/schools/:id/holidays', async (req, res) => {
   });
   if (new Set(holidays.map((h) => h.day)).size !== holidays.length) throw bad('A date is in the list twice');
   await School.updateOne({ _id: school._id }, { $set: { holidays } });
+  await noteChange(req, school, `Changed the holidays (${holidays.length} in the list)`);
   res.json({ ok: true });
 });
 
@@ -123,6 +126,7 @@ admin.post('/schools/:id/teachers', async (req, res) => {
   const email = given || await freeLogin(name, school);
   const password = handoutPassword();
   const teacher = await User.create({ name, email, role: 'teacher', school: school._id, passwordHash: await newPassword(password), mustChangePassword: true });
+  await noteChange(req, school, `Added teacher ${name}`);
   res.status(201).json({ id: teacher.id, name, email, password });
 });
 
@@ -140,6 +144,7 @@ admin.delete('/teachers/:id', async (req, res) => {
   // Their subjects go back to the class teacher.
   await ClassRoom.updateMany({ 'subjects.teacher': teacher._id }, { $unset: { 'subjects.$[own].teacher': 1 } }, { arrayFilters: [{ 'own.teacher': teacher._id }] });
   await User.deleteOne({ _id: teacher._id });
+  if (teacher.school) await noteChange(req, teacher.school, `Removed teacher ${teacher.name}`);
   res.json({ ok: true });
 });
 
@@ -153,6 +158,7 @@ admin.post('/schools/:id/classes', async (req, res) => {
     grade: str(req.body.grade, 'Class', { max: 20 }),
     section: str(req.body.section, 'Section', { max: 10 }).toUpperCase(),
   });
+  await noteChange(req, school, `Added class ${className(room)} with ${teacher.name}`);
   res.status(201).json({ id: room.id });
 });
 
@@ -177,6 +183,7 @@ admin.post('/school-logins', everySchool, async (req, res) => {
     });
     login.set({ passwordHash: await newPassword(password), mustChangePassword: true });
     await login.save();
+    await noteChange(req, school, 'Made a new password for the school admin login');
     logins.push({ school: school.name, code: school.code, email: login.email, password });
   }
   res.status(201).json(logins);
@@ -188,13 +195,16 @@ admin.put('/teachers/:id/password', async (req, res) => {
   const password = handoutPassword();
   teacher.set({ passwordHash: await newPassword(password), mustChangePassword: true });
   await teacher.save();
+  if (teacher.school) await noteChange(req, teacher.school, `Made a new password for ${teacher.name}`);
   res.json({ name: teacher.name, email: teacher.email, password });
 });
 
 admin.put('/classes/:id', async (req, res) => {
   const room = await ownClass(req, req.params.id);
+  const before = className(room);
   room.set({ grade: str(req.body.grade, 'Class', { max: 20 }), section: str(req.body.section, 'Section', { max: 10 }).toUpperCase() });
   await room.save();
+  if (before !== className(room)) await noteChange(req, room.school, `Renamed class ${before} to ${className(room)}`);
   res.json({ ok: true });
 });
 
@@ -203,6 +213,7 @@ admin.delete('/classes/:id', async (req, res) => {
   if (await Student.exists({ classroom: room._id })) throw bad('This class has students, so it cannot be deleted', 'has_students');
   await Promise.all([Homework.deleteMany({ classroom: room._id }), Notice.deleteMany({ classroom: room._id })]);
   await ClassRoom.deleteOne({ _id: room._id });
+  await noteChange(req, room.school, `Deleted the empty class ${className(room)}`);
   res.json({ ok: true });
 });
 
@@ -219,6 +230,7 @@ admin.put('/classes/:id/subjects', async (req, res) => {
   const wanted = [...new Set(rows.map((r) => r.teacher).filter(Boolean))];
   if (await User.countDocuments({ _id: { $in: wanted }, school: room.school._id, role: 'teacher' }) !== wanted.length) throw bad('Choose teachers from this school');
   await ClassRoom.updateOne({ _id: room._id }, { $set: { subjects: rows } });
+  await noteChange(req, room.school, `Changed the subject teachers of ${className(room)}`);
   res.json({ ok: true });
 });
 
@@ -228,5 +240,108 @@ admin.put('/classes/:id/teacher', async (req, res) => {
   if (!teacher) throw bad('Choose a teacher from this school');
   room.teacher = teacher._id;
   await room.save();
+  await noteChange(req, room.school, `Made ${teacher.name} the class teacher of ${className(room)}`);
   res.json({ ok: true });
+});
+
+/* What needs the school's attention. Numbers per class only: names and notes stay with the class teacher. */
+
+const STALE_DAYS = 7;
+
+/** Counts of every child's homework per class for due days from..to. */
+async function classResults(rooms, from, to) {
+  const ids = rooms.map((r) => r._id);
+  const [students, homework] = await Promise.all([
+    Student.find({ classroom: { $in: ids } }).select('classroom').lean(),
+    Homework.find({ classroom: { $in: ids }, dueOn: { $gte: from, $lte: to } }).select('classroom dueOn minutes').lean(),
+  ]);
+  const closed = homework.filter((h) => !isOpen(h.dueOn));
+  const signOffs = await SignOff.find({ homework: { $in: closed.map((h) => h._id) } }).select('homework student answer reason explainedAt teacherMark').lean();
+  const room = new Map(closed.map((h) => [String(h._id), String(h.classroom)]));
+  const here = new Set(students.map((s) => String(s._id)));
+  const result = new Map(ids.map((x) => [String(x), { students: 0, homework: 0, minutes: 0, last: null, done: 0, not_done: 0, excused: 0, unsigned: 0, signed: 0, checked: 0, doubts: 0, waitingDoubts: 0 }]));
+  for (const s of students) result.get(String(s.classroom)).students += 1;
+  for (const h of closed) {
+    const r = result.get(String(h.classroom));
+    r.homework += 1;
+    r.minutes += h.minutes ?? 0;
+    if (!r.last || h.dueOn > r.last) r.last = h.dueOn;
+  }
+  for (const s of signOffs.filter((x) => here.has(String(x.student)))) {
+    const r = result.get(room.get(String(s.homework)));
+    const status = statusOf(s);
+    if (status !== 'unsigned') r[status] += 1;
+    if (s.answer) r.signed += 1;
+    if (s.teacherMark) r.checked += 1;
+    if (s.reason === 'not_understood') { r.doubts += 1; if (!s.explainedAt) r.waitingDoubts += 1; }
+  }
+  for (const r of result.values()) r.unsigned = Math.max(0, r.students * r.homework - r.done - r.not_done - r.excused);
+  return result;
+}
+
+const percent = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
+/** Done, out of the work whose result is known. */
+const doneRate = (r) => percent(r.done, r.done + r.not_done);
+
+async function supportNumbers(rooms) {
+  const open = await SupportCase.find({ classroom: { $in: rooms.map((r) => r._id) }, outcome: null }).select('classroom lastStepAt').lean();
+  const stale = new Date(clock.now() - STALE_DAYS * 86400000);
+  return (roomId) => {
+    const own = open.filter((c) => c.classroom.equals(roomId));
+    return { open: own.length, stale: own.filter((c) => c.lastStepAt < stale).length };
+  };
+}
+
+admin.get('/schools/:id/today', async (req, res) => {
+  const school = await ownSchool(req, req.params.id);
+  const rooms = await ClassRoom.find({ school: school._id }).sort('grade section').populate('teacher', 'name');
+  const now = today();
+  const nextDue = nextSchoolDay(now, (school.holidays ?? []).map((h) => h.day));
+  const [week, ready, support, numbers, loads] = await Promise.all([
+    classResults(rooms, addDays(now, -6), now), Homework.distinct('classroom', { classroom: { $in: rooms.map((r) => r._id) }, dueOn: nextDue }),
+    supportNumbers(rooms), classNumbers(rooms), Promise.all(rooms.map((r) => weekLoad(r, nextDue))),
+  ]);
+  res.json({
+    today: now, nextDue,
+    classes: rooms.map((r, i) => {
+      const w = week.get(r.id);
+      return {
+        id: r.id, name: className(r), teacher: r.teacher?.name ?? null, students: w.students, registered: numbers.get(r.id).registered,
+        ready: ready.some((x) => x.equals(r._id)), lastGiven: numbers.get(r.id).last,
+        done: doneRate(w), signed: percent(w.signed, w.students * w.homework), checked: percent(w.checked, w.students * w.homework),
+        waitingDoubts: w.waitingDoubts, load: loads[i], support: support(r._id),
+      };
+    }),
+  });
+});
+
+admin.get('/schools/:id/report', async (req, res) => {
+  const school = await ownSchool(req, req.params.id);
+  const month = req.query.month ?? today().slice(0, 7);
+  const from = `${month}-01`;
+  if (typeof month !== 'string' || !isDay(from)) throw bad('Month is not valid');
+  const to = addDays(addDays(from, 31).slice(0, 8) + '01', -1);
+  const rooms = await ClassRoom.find({ school: school._id }).sort('grade section').populate('teacher', 'name');
+  const [result, closed] = await Promise.all([
+    classResults(rooms, from, to),
+    SupportCase.find({ classroom: { $in: rooms.map((r) => r._id) }, openedAt: { $lte: new Date(`${to}T23:59:59+05:30`) }, $or: [{ closedAt: null }, { closedAt: { $gte: new Date(`${from}T00:00:00+05:30`) } }] }).select('classroom outcome').lean(),
+  ]);
+  res.json({
+    school: school.name, month, from, to,
+    classes: rooms.map((r) => {
+      const n = result.get(r.id);
+      const cases = closed.filter((c) => c.classroom.equals(r._id));
+      return {
+        id: r.id, name: className(r), teacher: r.teacher?.name ?? null, students: n.students, homework: n.homework,
+        done: doneRate(n), signed: percent(n.signed, n.students * n.homework), checked: percent(n.checked, n.students * n.homework),
+        doubts: n.doubts, support: cases.length, better: cases.filter((c) => c.outcome === 'better').length,
+      };
+    }),
+  });
+});
+
+admin.get('/schools/:id/changes', async (req, res) => {
+  const school = await ownSchool(req, req.params.id);
+  const rows = await Change.find({ school: school._id }).sort('-at').limit(100).lean();
+  res.json(rows.map((c) => ({ id: c._id, by: c.by, role: c.role, what: c.what, at: c.at })));
 });

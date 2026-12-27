@@ -12,6 +12,7 @@ import { classes } from './routes/classes.js';
 import { parents } from './routes/parents.js';
 import { panel } from './routes/panel.js';
 import { bot } from './routes/bot.js';
+import { support } from './routes/support.js';
 
 export function createApp() {
   const app = express();
@@ -35,6 +36,7 @@ export function createApp() {
   api.use(parents);
   api.use(panel);
   api.use(bot);
+  api.use(support);
   api.use(classes);
   api.use((_req, _res, next) => next(new HttpError(404, 'not_found', 'Not found')));
   app.use('/api', api);

@@ -3,17 +3,19 @@ import { rateLimit } from 'express-rate-limit';
 import { ANSWERS, Homework, HomeworkFile, Notice, Parent, REASONS, SignOff, STAFF, Student } from '../models.js';
 import { bad, HttpError, id, isObject, need, notFound, ownClass, startSession, str } from '../http.js';
 import { config } from '../config.js';
-import { addDays, closesAt, isDay, isOpen, today } from '../dates.js';
+import { addDays, clock, closesAt, isDay, isOpen, today } from '../dates.js';
 import { className, dayStatus, statusOf } from '../status.js';
 import { authenticationOptions, registrationOptions, verifyAuthentication, verifyRegistration } from '../passkeys.js';
 import { isPushAddress, notify, reminderOn } from '../reminder.js';
 import { hashToken } from './classes.js';
+import { childProgress } from '../progress.js';
 
 export const parents = Router();
 const PARENT_DAYS = 60;
 const PENDING_DAYS = 30;
 const NOTICE_DAYS = 14;
 const PAST_DAYS = 6;
+const EXPLAINED_DAYS = 3;
 
 const signIn = (res, parent, credentialId) =>
   startSession(res, 'parent', { sub: parent.id, cid: credentialId }, PARENT_DAYS);
@@ -103,13 +105,15 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
       const days = {};
       const pending = [];
       const past = {};
+      const explained = [];
       for (const h of homework.filter((x) => x.classroom.equals(child.classroom._id))) {
         const so = signOffs.find((s) => s.homework.equals(h._id) && s.student.equals(child._id));
         const status = statusOf(so);
-        const item = { id: h._id, subject: h.subject, title: h.title, details: h.details, file: h.file ?? null, dueOn: h.dueOn, status };
+        const item = { id: h._id, subject: h.subject, title: h.title, details: h.details, file: h.file ?? null, dueOn: h.dueOn, status, minutes: h.minutes ?? null, ask: h.ask ?? '' };
+        if (so?.explainedAt > new Date(clock.now() - EXPLAINED_DAYS * 86400000)) explained.push({ id: h._id, subject: h.subject, title: h.title, stuck: so.stuck ?? '', at: so.explainedAt });
         if (isOpen(h.dueOn)) {
           days[h.dueOn] ??= { dueOn: h.dueOn, closesAt: closesAt(h.dueOn), items: [] };
-          days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, signedAt: so?.signedAt ?? null });
+          days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', signedAt: so?.signedAt ?? null });
         } else {
           (past[h.dueOn] ??= []).push(status);
           if (status === 'not_done' || status === 'unsigned') pending.push(item);
@@ -117,7 +121,7 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
       }
       return {
         id: child.id, name: child.name, className: className(child.classroom), school: child.classroom.school.name,
-        days: Object.values(days), pending: pending.reverse(),
+        days: Object.values(days), pending: pending.reverse(), explained: explained.reverse(),
         past: Object.entries(past).slice(-PAST_DAYS).map(([dueOn, statuses]) => ({ dueOn, status: dayStatus(statuses) })),
         // A message about one child goes to that child's parents only.
         notices: notices.filter((n) => n.classroom.equals(child.classroom._id) && (!n.student || n.student.equals(child._id)))
@@ -125,6 +129,12 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
       };
     }),
   });
+});
+
+parents.get('/parent/children/:id/progress', need('parent'), async (req, res) => {
+  const studentId = id(req.params.id, 'student');
+  if (!req.parent.students.some((s) => s.equals(studentId))) throw notFound('Student not found');
+  res.json(await childProgress(await Student.findById(studentId)));
 });
 
 parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
@@ -143,7 +153,8 @@ parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
     const a = given.get(h.id);
     if (!ANSWERS.includes(a?.answer)) throw bad('Answer every subject before signing', 'incomplete');
     if (a.answer === 'not_done' && !REASONS.includes(a.reason)) throw bad('Choose a reason', 'incomplete');
-    return { homeworkId: h.id, answer: a.answer, reason: a.answer === 'not_done' ? a.reason : null };
+    return { homeworkId: h.id, answer: a.answer, reason: a.answer === 'not_done' ? a.reason : null,
+      stuck: a.answer === 'not_done' && a.reason === 'not_understood' ? str(a.stuck, 'Question', { optional: true, max: 80 }) : '' };
   });
   res.json(await authenticationOptions('signoff', {
     parent: req.parent, payload: { studentId, dueOn, answers: signed },
@@ -154,12 +165,13 @@ parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
   const { payload, credentialId } = await verifyAuthentication('signoff', req.body, req.parent._id);
   if (!isOpen(payload.dueOn)) throw new HttpError(409, 'closed', 'Sign-off for this day has closed');
   const signedAt = new Date();
-  await SignOff.bulkWrite(payload.answers.map(({ homeworkId, answer, reason }) => ({
+  await SignOff.bulkWrite(payload.answers.map(({ homeworkId, answer, reason, stuck }) => ({
     updateOne: {
       filter: { homework: homeworkId, student: payload.studentId },
       update: {
-        $set: { answer, via: 'passkey', parent: req.parent._id, credentialId, signedAt, ...(reason && { reason }) },
-        ...(!reason && { $unset: { reason: 1 } }),
+        $set: { answer, via: 'passkey', parent: req.parent._id, credentialId, signedAt, ...(reason && { reason }), ...(stuck && { stuck }) },
+        // Saying it is done again after an explanation also ends the doubt.
+        $unset: { ...(!reason && { reason: 1 }), ...(!stuck && { stuck: 1 }), ...(reason !== 'not_understood' && { explainedAt: 1 }) },
       },
       upsert: true,
     },

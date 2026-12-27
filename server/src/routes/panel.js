@@ -5,6 +5,7 @@ import { ClassRoom, Homework, LuckyCheck, Pairing, SignOff, STAFF } from '../mod
 import { bad, HttpError, id, need, notFound, ownClass, startSession, str } from '../http.js';
 import { addDays, isDay, isOpen, today } from '../dates.js';
 import { chatOn } from '../bot.js';
+import { doubtsOf } from '../doubts.js';
 import { classRecord, className, dayStatus, lastDueDay, weekGoal } from '../status.js';
 import { hashToken } from './classes.js';
 
@@ -60,13 +61,15 @@ const viewer = need(...STAFF, 'panel');
 
 async function panelData(room, day) {
   const { students, homework, status } = await classRecord(room._id, day, day);
-  const [lucky, goal] = await Promise.all([LuckyCheck.findOne({ classroom: room._id, day }).lean(), weekGoal(room, day)]);
+  const [lucky, goal, doubts] = await Promise.all([LuckyCheck.findOne({ classroom: room._id, day }).lean(), weekGoal(room, day), doubtsOf(room._id, day, day)]);
   const results = new Map((lucky?.picks ?? []).map((p) => [String(p.student), p.result ?? null]));
   // Only name, roll number and status go to the screen the whole class can see.
   const rows = students.map((s) => ({ ...person(s), status: dayStatus(homework.map((h) => status(h, s))) }));
   return {
     day, open: isOpen(day), className: className(room), school: room.school.name, goal, activities: room.activities,
     homework: homework.map((h) => ({ id: h._id, subject: h.subject, title: h.title })),
+    // How many are stuck and on which question number. Never who, and never the parent's own words.
+    doubts: doubts.filter((d) => !d.explained).map((d) => ({ id: d.id, subject: d.subject, title: d.title, count: d.count, questions: d.questions })),
     students: rows,
     lucky: lucky ? rows.filter((r) => results.has(String(r.id))).map((r) => ({ ...r, result: results.get(String(r.id)) })) : null,
   };
@@ -114,7 +117,7 @@ panel.put('/classes/:id/lucky/:studentId', viewer, async (req, res) => {
   const mark = result === 'passed' ? 'verified' : 'not_done';
   // Leave subjects the teacher excused as they are.
   await SignOff.updateMany(
-    { homework: { $in: homework.map((h) => h._id) }, student, teacherMark: { $ne: 'excused' } },
+    { homework: { $in: homework.map((h) => h._id) }, student, teacherMark: { $nin: ['excused', 'absent'] } },
     { $set: { teacherMark: mark, markedAt: new Date() } },
   );
   res.json(await panelData(room, day));

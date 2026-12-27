@@ -20,6 +20,7 @@ export function addDays(day, n) {
 const weekday = (day) => new Date(`${day}T00:00:00Z`).getUTCDay(); // 0 = Sunday
 
 export const isSunday = (day) => weekday(day) === 0;
+export const isSaturday = (day) => weekday(day) === 6;
 
 /** The next day that is neither a Sunday nor one of these holidays. */
 export function nextSchoolDay(day, holidays = []) {

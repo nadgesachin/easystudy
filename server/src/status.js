@@ -3,7 +3,8 @@ import { addDays, isOpen, today, weekStart } from './dates.js';
 
 /** The teacher's mark always wins; otherwise the parent's answer counts. */
 export function statusOf(signOff) {
-  if (signOff?.teacherMark === 'excused') return 'excused';
+  // A child who was not in school is never counted as someone who did not do the work.
+  if (['excused', 'absent'].includes(signOff?.teacherMark)) return 'excused';
   if (signOff?.teacherMark) return signOff.teacherMark === 'verified' ? 'done' : 'not_done';
   if (!signOff?.answer) return 'unsigned';
   return signOff.answer === 'not_done' ? 'not_done' : 'done';

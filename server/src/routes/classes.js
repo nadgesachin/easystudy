@@ -4,10 +4,12 @@ import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config.js';
-import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Notice, Pairing, Parent, RELATIONS, School, SignOff, STAFF, Student } from '../models.js';
+import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Notice, Pairing, Parent, RELATIONS, School, SignOff, STAFF, Student, SupportCase } from '../models.js';
 import { bad, classFilter, HttpError, id, isObject, managedClass, managesClass, need, notFound, ownClass, str } from '../http.js';
 import { tellParents } from '../reminder.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
+import { weekLoad } from '../load.js';
+import { noteChange } from '../changes.js';
 import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -23,6 +25,13 @@ const FILE_TYPES = {
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 const person = (s) => ({ id: s._id, name: s.name, rollNo: s.rollNo });
+
+/** The two things a teacher may add: about how long it takes, and a question for the parent to ask. */
+function extras({ minutes, ask }) {
+  const n = minutes === undefined || minutes === null || minutes === '' ? undefined : Number(minutes);
+  if (n !== undefined && (!Number.isInteger(n) || n < 1 || n > 240)) throw bad('Minutes must be from 1 to 240');
+  return { minutes: n, ask: str(ask, 'Question', { optional: true, max: 160 }) || undefined };
+}
 
 async function ownHomework(req, homeworkId) {
   const homework = await Homework.findById(id(homeworkId));
@@ -54,16 +63,16 @@ classes.get('/classes/:id', async (req, res) => {
   const holidays = ((await School.findById(room.school._id).select('holidays').lean()).holidays ?? []).filter((h) => h.day >= now);
   const nextDue = nextSchoolDay(now, holidays.map((h) => h.day));
   const students = (await Student.find({ classroom: room._id }).select('_id').lean()).map((s) => s._id);
-  const [goal, alerts, checkDay, given, phones] = await Promise.all([
+  const [goal, alerts, checkDay, given, phones, load] = await Promise.all([
     weekGoal(room, now), manages ? missedAlerts(room._id) : [], lastDueDay(room._id),
     Homework.countDocuments({ classroom: room._id, dueOn: nextDue }),
-    Parent.distinct('students', { students: { $in: students }, 'passkeys.0': { $exists: true } }),
+    Parent.distinct('students', { students: { $in: students }, 'passkeys.0': { $exists: true } }), weekLoad(room, nextDue),
   ]);
   const mine = room.subjects.filter((s) => manages || req.user._id.equals(s.teacher)).map((s) => s.name);
   res.json({
     id: room.id, name: className(room), school: room.school.name, manages, subjects: [...new Set(mine)],
     today: now, nextDue, holidays, cutoff: config.cutoff,
-    goal, activities: room.activities, alerts,
+    goal, activities: room.activities, alerts, load,
     students: students.length, registered: students.filter((s) => phones.some((p) => p.equals(s))).length,
     panels: room.panels.length, given, toCheck: checkDay ? await leftToCheck(room, checkDay, req.user) : null,
   });
@@ -185,8 +194,11 @@ classes.delete('/students/:id', async (req, res) => {
   const student = await ownStudent(req, req.params.id);
   await SignOff.deleteMany({ student: student._id });
   await LuckyCheck.updateMany({ classroom: student.classroom }, { $pull: { picks: { student: student._id } } });
+  await SupportCase.deleteMany({ student: student._id });
   await unlinkParents(student._id);
   await Student.deleteOne({ _id: student._id });
+  // The name goes too, so the list of changes does not keep it.
+  await noteChange(req, (await ClassRoom.findById(student.classroom)).school, `Removed the child with roll number ${student.rollNo} and all their records`);
   res.json({ ok: true });
 });
 
@@ -254,7 +266,7 @@ classes.get('/classes/:id/homework', async (req, res) => {
     }
     return {
       id: h._id, subject: h.subject, title: h.title, assignedOn: h.assignedOn, dueOn: h.dueOn,
-      open: isOpen(h.dueOn), counts, confused,
+      open: isOpen(h.dueOn), counts, confused, minutes: h.minutes ?? null,
     };
   }));
 });
@@ -272,6 +284,7 @@ classes.post('/classes/:id/homework', upload.single('file'), async (req, res) =>
     assignedOn: today(),
     dueOn,
     by: req.user._id,
+    ...extras(req.body),
   };
   if (req.file) {
     const looksRight = FILE_TYPES[req.file.mimetype];
@@ -297,12 +310,12 @@ classes.get('/homework/:id', async (req, res) => {
   const byStudent = new Map(signOffs.map((s) => [String(s.student), s]));
   res.json({
     id: homework.id, classId: room.id, subject: homework.subject, title: homework.title, details: homework.details,
-    assignedOn: homework.assignedOn, dueOn: homework.dueOn, file: homework.file ?? null,
+    assignedOn: homework.assignedOn, dueOn: homework.dueOn, file: homework.file ?? null, minutes: homework.minutes ?? null, ask: homework.ask ?? '',
     canChange: mayChange(req.user, room, homework), open: isOpen(homework.dueOn), closesAt: closesAt(homework.dueOn),
     students: students.map((s) => {
       const so = byStudent.get(String(s._id));
       return {
-        ...person(s), status: statusOf(so), answer: so?.answer ?? null, reason: so?.reason ?? null,
+        ...person(s), status: statusOf(so), answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '',
         via: so?.via ?? null, signedAt: so?.signedAt ?? null, mark: so?.teacherMark ?? null,
         parent: so?.parent ? { name: so.parent.name, relation: so.parent.relation } : null,
       };
@@ -327,7 +340,7 @@ async function setMark(homeworkId, studentId, mark) {
   if (mark === 'diary') {
     await SignOff.updateOne(target, {
       $set: { answer: 'self', via: 'diary', signedAt: now, markedAt: now },
-      $unset: { teacherMark: 1, reason: 1, parent: 1, credentialId: 1 },
+      $unset: { teacherMark: 1, reason: 1, stuck: 1, explainedAt: 1, parent: 1, credentialId: 1 },
     }, { upsert: true });
   } else if (mark === null) {
     await SignOff.updateOne(target, { $unset: { teacherMark: 1, markedAt: 1 } });
@@ -356,7 +369,7 @@ classes.put('/homework/:id', async (req, res) => {
   if (!isDay(dueOn) || !isOpen(dueOn)) throw bad('Due date must be a coming day');
   homework.set({
     subject: str(req.body.subject, 'Subject', { max: 40 }), title: str(req.body.title, 'Homework', { max: 140 }),
-    details: str(req.body.details, 'Details', { optional: true, max: 2000 }), dueOn,
+    details: str(req.body.details, 'Details', { optional: true, max: 2000 }), dueOn, ...extras(req.body),
   });
   await homework.save();
   res.json({ ok: true });
@@ -390,10 +403,24 @@ classes.get('/classes/:id/check', async (req, res) => {
       ...person(s), phone: phones.some((p) => p.equals(s._id)), status: dayStatus(homework.map((h) => status(h, s))),
       items: homework.map((h) => {
         const so = signOff(h, s);
-        return { homeworkId: h._id, status: status(h, s), answer: so?.answer ?? null, reason: so?.reason ?? null, via: so?.via ?? null, mark: so?.teacherMark ?? null };
+        return { homeworkId: h._id, status: status(h, s), answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', via: so?.via ?? null, mark: so?.teacherMark ?? null };
       }),
     })),
   });
+});
+
+/** One tap for everybody whose parent said it is done. Marks the teacher already made stay, and no missing sign is filled in. */
+classes.put('/classes/:id/check', async (req, res) => {
+  const room = await ownClass(req, req.params.id);
+  const { day } = req.body;
+  if (!isDay(day)) throw bad('Day is not valid');
+  const homework = (await Homework.find({ classroom: room._id, dueOn: day }).lean()).filter((h) => mayChange(req.user, room, h));
+  if (!homework.length) throw notFound('No homework for this day');
+  const { modifiedCount } = await SignOff.updateMany(
+    { homework: { $in: homework.map((h) => h._id) }, answer: { $in: ['self', 'helped'] }, teacherMark: null },
+    { $set: { teacherMark: 'verified', markedAt: new Date() } },
+  );
+  res.json({ marked: modifiedCount });
 });
 
 /** One tap for a child's whole day. Subjects of other teachers stay as they are. */

@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
-import { connect } from '../src/setup.js';
+import { config } from '../src/config.js';
 import { seed, DEMO_PASSWORD } from '../src/seed.js';
 import { User } from '../src/models.js';
 
-await connect();
+await mongoose.connect(config.mongoUri);
 if ((await User.exists({})) && !process.argv.includes('--reset')) {
   console.log('The database already has data. To erase it and load dummy data, run: npm run seed -- --reset');
 } else {

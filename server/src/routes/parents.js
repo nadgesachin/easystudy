@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { ANSWERS, Homework, HomeworkFile, Notice, Parent, REASONS, SignOff, STAFF, Student } from '../models.js';
+import { ANSWERS, Homework, HomeworkFile, Parent, REASONS, SignOff, Student } from '../models.js';
 import { bad, HttpError, id, isObject, need, notFound, ownClass, startSession, str } from '../http.js';
 import { config } from '../config.js';
 import { addDays, closesAt, isDay, isOpen, today } from '../dates.js';
-import { className, dayStatus, statusOf } from '../status.js';
+import { className, statusOf } from '../status.js';
 import { authenticationOptions, registrationOptions, verifyAuthentication, verifyRegistration } from '../passkeys.js';
 import { isPushAddress, notify, reminderOn } from '../reminder.js';
 import { hashToken } from './classes.js';
@@ -12,8 +12,6 @@ import { hashToken } from './classes.js';
 export const parents = Router();
 const PARENT_DAYS = 60;
 const PENDING_DAYS = 30;
-const NOTICE_DAYS = 14;
-const PAST_DAYS = 6;
 
 const signIn = (res, parent, credentialId) =>
   startSession(res, 'parent', { sub: parent.id, cid: credentialId }, PARENT_DAYS);
@@ -93,16 +91,11 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
     homework: { $in: homework.map((h) => h._id) }, student: { $in: children.map((c) => c._id) },
   }).lean();
 
-  const notices = await Notice.find({
-    classroom: { $in: children.map((c) => c.classroom._id) }, createdAt: { $gt: new Date(Date.now() - NOTICE_DAYS * 86400000) },
-  }).sort('-createdAt').lean();
-
   res.json({
     name: req.parent.name,
     children: children.map((child) => {
       const days = {};
       const pending = [];
-      const past = {};
       for (const h of homework.filter((x) => x.classroom.equals(child.classroom._id))) {
         const so = signOffs.find((s) => s.homework.equals(h._id) && s.student.equals(child._id));
         const status = statusOf(so);
@@ -110,18 +103,13 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
         if (isOpen(h.dueOn)) {
           days[h.dueOn] ??= { dueOn: h.dueOn, closesAt: closesAt(h.dueOn), items: [] };
           days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, signedAt: so?.signedAt ?? null });
-        } else {
-          (past[h.dueOn] ??= []).push(status);
-          if (status === 'not_done' || status === 'unsigned') pending.push(item);
+        } else if (status === 'not_done' || status === 'unsigned') {
+          pending.push(item);
         }
       }
       return {
         id: child.id, name: child.name, className: className(child.classroom), school: child.classroom.school.name,
         days: Object.values(days), pending: pending.reverse(),
-        past: Object.entries(past).slice(-PAST_DAYS).map(([dueOn, statuses]) => ({ dueOn, status: dayStatus(statuses) })),
-        // A message about one child goes to that child's parents only.
-        notices: notices.filter((n) => n.classroom.equals(child.classroom._id) && (!n.student || n.student.equals(child._id)))
-          .map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, private: Boolean(n.student) })),
       };
     }),
   });
@@ -180,7 +168,7 @@ parents.post('/parent/reminder', need('parent'), async (req, res) => {
   const { endpoint, keys, lang } = req.body;
   if (typeof endpoint !== 'string' || endpoint.length > 1000 || !isPushAddress(endpoint) || !isObject(keys)) throw bad('This phone cannot get reminders');
   const phone = {
-    endpoint, lang: lang === 'hi' ? 'hi' : 'en',
+    endpoint, lang: lang === 'en' ? 'en' : 'hi',
     keys: { p256dh: str(keys.p256dh, 'Key', { max: 200 }), auth: str(keys.auth, 'Key', { max: 100 }) },
   };
   // One phone reminds one parent, even if someone else used it before.
@@ -196,7 +184,7 @@ parents.delete('/parent/reminder', need('parent'), async (req, res) => {
 
 /* Homework attachments, for parents of that class and its teacher */
 
-parents.get('/files/:id', need('parent', ...STAFF), async (req, res) => {
+parents.get('/files/:id', need('parent', 'teacher', 'admin'), async (req, res) => {
   const file = await HomeworkFile.findById(id(req.params.id));
   if (!file) throw notFound('File not found');
   const isParent = req.parent && await Student.exists({ _id: { $in: req.parent.students }, classroom: file.classroom });

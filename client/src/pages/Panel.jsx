@@ -4,21 +4,14 @@ import { api } from '../api.js';
 import { understand } from '../bot/commands.js';
 import { line } from '../bot/lines.js';
 import { canListen, hush, listen, say, useHasVoice } from '../bot/speech.js';
-import { dayName } from '../lang.jsx';
-import { Dialog, ErrorNote, Goal, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
+import { dayName, LangButton, useLang } from '../lang.jsx';
+import { Dialog, ErrorNote, Goal, Loading, Notebook, STATUS, useAction, useLoad } from '../ui.jsx';
 
 const HISTORY = 6;
-const VOICE = 'bot-voice';
-const savedVoice = () => {
-  try { return localStorage.getItem(VOICE) === 'en' ? 'en' : 'hi'; } catch { return 'hi'; }
-};
 
-/** device: a connected classroom screen. It has no way out to the teacher's pages. */
-export function Panel({ device = null }) {
-  const params = useParams();
-  const id = device ?? params.id;
-  // The screen is in English. The bot's voice is chosen on the panel.
-  const [voice, setVoice] = useState(savedVoice);
+export function Panel() {
+  const { id } = useParams();
+  const { t, lang } = useLang();
   const [day, setDay] = useState(null);
   const { data, error, reload } = useLoad(`/classes/${id}/panel${day ? `?day=${day}` : ''}`);
   const [showRest, setShowRest] = useState(false);
@@ -31,65 +24,51 @@ export function Panel({ device = null }) {
   const history = useRef([]);
   const given = useRef(new Set());
   const action = useAction();
-  const hasVoice = useHasVoice(voice);
+  const hasVoice = useHasVoice(lang);
 
   const quiet = () => { hush(); setTalking(false); };
 
-  const switchVoice = () => {
-    const next = voice === 'hi' ? 'en' : 'hi';
-    setVoice(next);
-    try { localStorage.setItem(VOICE, next); } catch { /* private window: keep it for this visit only */ }
-  };
-
   // Keep the list fresh while it hangs on the wall.
   useEffect(() => {
-    const timer = setInterval(reload, 20000);
+    const timer = setInterval(reload, 60000);
     return () => clearInterval(timer);
   }, [reload]);
   useEffect(() => hush, []);
   useEffect(() => () => ear?.stop(), [ear]);
-  // A new day or voice starts clean.
-  useEffect(() => { quiet(); setSaid(null); setShowRest(false); given.current.clear(); }, [data?.day, voice]);
+  // A new day or language starts clean.
+  useEffect(() => { quiet(); setSaid(null); setShowRest(false); given.current.clear(); }, [data?.day, lang]);
 
-  if (!data) return <Loading error={error} signIn={device ? '/panel' : '/staff'} />;
-  if (!data.day) return <div className="panel"><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
+  if (!data) return <Loading error={error} signIn="/staff" />;
+  if (!data.day) return <div className="panel"><main className="center light"><Notebook /><h1>{t('अभी कोई होमवर्क नहीं है', 'No homework yet')}</h1><Link className="btn accent big" to={`/class/${id}`}>{t('होमवर्क दें', 'Give homework')}</Link></main></div>;
 
   const done = data.students.filter((s) => s.status === 'done');
-  const rest = data.students.filter((s) => s.status === 'not_done');
-  // Nobody signed at home. That says nothing about the child's work, so it is never called "not done".
-  const unsigned = data.students.filter((s) => s.status === 'unsigned');
-  const allDone = !rest.length && !unsigned.length;
+  const rest = data.students.filter((s) => s.status === 'not_done' || s.status === 'unsigned');
   const excused = data.students.filter((s) => s.status === 'excused');
   const namesOf = (list) => list.map((s) => s.name).join(', ');
 
   const speak = async (words, show = words) => {
     setSaid(show);
     setTalking(true);
-    const finished = await say(words, { rate: 0.95, pitch: 1.25 });
-    if (finished) setTalking(false);
-    return finished;
+    if (await say(words, { rate: 0.95, pitch: 1.25 })) setTalking(false);
   };
   // The names are already on the screen, so the bubble shows "…" where the voice reads them.
   const tell = (name, { names, ...values } = {}) => {
-    const words = line(name, { ...values, names: '{names}' });
-    const show = names?.length > 60 ? words.en.replace('{names}', '…').replace('….', '…') : words.en.replace('{names}', names);
-    return speak(words[voice].replace('{names}', names), show);
+    const words = line(name, lang, { ...values, names: '{names}' });
+    return speak(words.replace('{names}', names), names?.length > 60 ? words.replace('{names}', '…').replace('…।', '…').replace('….', '…') : undefined);
   };
 
   const readDone = () => {
     if (data.open) return tell('open');
     if (!done.length) return tell('none');
-    if (allDone) return tell('allDone');
+    if (!rest.length) return tell('allDone');
     return tell('done', { n: done.length, names: namesOf(done) });
   };
-  const readRest = async () => {
+  const readRest = () => {
     if (data.open) return tell('open');
-    if (allDone) return tell('allDone');
+    if (!rest.length) return tell('allDone');
     setShowRest(true);
-    if (rest.length && !await tell('rest', { names: namesOf(rest) })) return undefined;
-    return unsigned.length ? tell('unsigned', { names: namesOf(unsigned) }) : undefined;
+    return tell('rest', { names: namesOf(rest) });
   };
-  const askNotebook = (student) => tell('notebook', { name: student.name.split(' ')[0] });
   const giveActivity = (student) => {
     const others = data.activities.filter((a) => a !== activity?.text);
     const from = others.length ? others : data.activities;
@@ -107,11 +86,10 @@ export function Panel({ device = null }) {
   const activityFor = (rollNo) => {
     if (rollNo) {
       const student = data.students.find((s) => s.rollNo === rollNo);
-      if (!student) return tell('noRoll');
-      return student.status === 'unsigned' ? askNotebook(student) : giveActivity(student);
+      return student ? giveActivity(student) : tell('noRoll');
     }
     if (data.open) return tell('open');
-    if (!rest.length) return tell(allDone ? 'allDone' : 'unsigned', { names: namesOf(unsigned) });
+    if (!rest.length) return tell('allDone');
     return giveActivity(rest.find((s) => !given.current.has(s.id)) ?? rest[0]);
   };
   const openLucky = () => action.run(async () => {
@@ -125,7 +103,7 @@ export function Panel({ device = null }) {
 
   const chat = (words) => action.run(async () => {
     if (!data.chat) { tell('chatOff'); return; }
-    setSaid('Thinking…');
+    setSaid(t('सोच रहा हूँ…', 'Thinking…'));
     try {
       const { reply } = await api.post(`/classes/${id}/chat`, { text: words, day: data.day, history: history.current });
       history.current = [...history.current, { from: 'teacher', text: words }, { from: 'bot', text: reply }].slice(-HISTORY);
@@ -165,15 +143,15 @@ export function Panel({ device = null }) {
   const hear = async () => {
     if (ear) { ear.stop(); return; }
     quiet();
-    setSaid('I am listening…');
+    setSaid(t('सुन रहा हूँ, बोलिए…', 'I am listening…'));
     let words = '';
     try {
-      const listening = listen(voice);
+      const listening = listen(lang);
       setEar(listening);
       words = await listening.heard;
-      setSaid(words ? `“${words}”` : 'I did not hear anything. Please try again.');
+      setSaid(words ? `“${words}”` : t('कुछ सुनाई नहीं दिया। दोबारा बोलिए।', 'I did not hear anything. Please try again.'));
     } catch {
-      setSaid('The microphone is not working. Check its permission, or type.');
+      setSaid(t('माइक नहीं चल रहा। माइक की इजाज़त देखें या लिखकर पूछें।', 'The microphone is not working. Check its permission, or type.'));
     } finally {
       setEar(null);
     }
@@ -181,19 +159,19 @@ export function Panel({ device = null }) {
   };
 
   let greeting;
-  if (data.open) greeting = 'Sign-off is still open. The list is final at 8 AM.';
-  else if (allDone) greeting = 'Amazing! Everyone finished.';
-  else if (done.length >= rest.length) greeting = `Well done! ${done.length} children finished their homework.`;
-  else greeting = 'Let’s do better tomorrow!';
+  if (data.open) greeting = t('साइन-ऑफ अभी चालू है। लिस्ट 8 बजे पक्की होगी।', 'Sign-off is still open. The list is final at 8 AM.');
+  else if (!rest.length) greeting = t('कमाल कर दिया! सबका होमवर्क पूरा।', 'Amazing! Everyone finished.');
+  else if (done.length >= rest.length) greeting = t(`शाबाश! ${done.length} बच्चों ने होमवर्क पूरा किया।`, `Well done! ${done.length} children finished their homework.`);
+  else greeting = t('चलो, कल इससे अच्छा करके दिखाते हैं!', 'Let’s do better tomorrow!');
 
   return (
     <div className="panel">
       <header className="panel-top">
-        {device ? <span className="brand"><b>easyStudy</b></span> : <Link to={`/class/${id}`} className="brand">← <b>easyStudy</b></Link>}
+        <Link to={`/class/${id}`} className="brand">← <b>easyStudy</b></Link>
         <div className="row">
-          <button type="button" className="btn ghost-light" disabled={!data.previousDay} onClick={() => goTo(data.previousDay)}>← Previous day</button>
-          <button type="button" className="btn ghost-light" disabled={!data.nextDay} onClick={() => goTo(data.nextDay)}>Next day →</button>
-          <button type="button" className="btn ghost-light" onClick={switchVoice}>Bot voice: {voice === 'hi' ? 'Hindi' : 'English'}</button>
+          <button type="button" className="btn ghost-light" disabled={!data.previousDay} onClick={() => goTo(data.previousDay)}>{t('← पिछला दिन', '← Previous day')}</button>
+          <button type="button" className="btn ghost-light" disabled={!data.nextDay} onClick={() => goTo(data.nextDay)}>{t('अगला दिन →', 'Next day →')}</button>
+          <LangButton />
         </div>
       </header>
       <div className="panel-body">
@@ -201,60 +179,53 @@ export function Panel({ device = null }) {
           <p className="bubble" role="status">{said ?? greeting}</p>
           <Notebook mood={done.length >= rest.length ? 'happy' : 'calm'} talking={talking} />
           {talking
-            ? <button type="button" className="btn light big" onClick={quiet}>Stop</button>
-            : <button type="button" className="btn accent big" onClick={readDone}>Read the list</button>}
-          {!hasVoice && <small className="light-note">This panel has no {voice === 'hi' ? 'Hindi' : 'English'} voice, so the bot may stay silent. Add one in the device’s text-to-speech settings.</small>}
-          <Goal goal={data.goal} />
+            ? <button type="button" className="btn light big" onClick={quiet}>{t('चुप', 'Stop')}</button>
+            : <button type="button" className="btn accent big" onClick={readDone}>{t('लिस्ट सुनाओ', 'Read the list')}</button>}
+          {!hasVoice && <small className="light-note">{t('इस पैनल में हिंदी आवाज़ नहीं है, इसलिए बोट सिर्फ़ लिखकर बताएगा। डिवाइस की Text-to-speech सेटिंग में हिंदी जोड़ें।', 'This panel has no English voice, so the bot only writes. Add one in the device’s text-to-speech settings.')}</small>}
+          <Goal goal={data.goal} t={t} />
         </aside>
         <main>
           <div className="label wide-label">
-            <h1>Class {data.className}</h1>
-            <p><b>{dayName(data.day)}</b> <span>{data.homework.map((h) => h.subject).join(', ')}</span></p>
+            <h1>{t('कक्षा', 'Class')} {data.className}</h1>
+            <p><b>{dayName(data.day, lang)}</b> <span>{data.homework.map((h) => h.subject).join(', ')}</span></p>
           </div>
-          <ErrorNote>{action.error && (action.error.code === 'no_one' ? 'No one has finished yet' : action.error.message)}</ErrorNote>
+          <ErrorNote>{action.error && (action.error.code === 'no_one' ? t('अभी किसी का होमवर्क पूरा नहीं है', 'No one has finished yet') : action.error.message)}</ErrorNote>
           <section>
-            <h2>Homework done <b>{done.length}</b></h2>
+            <h2>{t('होमवर्क किया', 'Homework done')} <b>{done.length}</b></h2>
             <ul className="names">{done.map((s) => <li key={s.id} className="done"><button type="button" onClick={() => praise(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
           </section>
-          {showRest && rest.length > 0 && (
+          {showRest && (
             <section>
-              <h2>Still to finish <b>{rest.length}</b></h2>
+              <h2>{t('अभी बाकी है', 'Still to finish')} <b>{rest.length}</b></h2>
               <ul className="names">{rest.map((s) => (
-                <li key={s.id} className={s.status}><button type="button" onClick={() => giveActivity(s)}><i>{s.rollNo}</i>{s.name}</button></li>
+                <li key={s.id} className={s.status}><button type="button" onClick={() => giveActivity(s)}><i>{s.rollNo}</i>{s.name}<small>{t(...STATUS[s.status])}</small></button></li>
               ))}</ul>
-              <p>Tap a name for a fun activity</p>
+              {rest.length > 0 && <p>{t('मज़ेदार एक्टिविटी के लिए नाम पर टैप करें', 'Tap a name for a fun activity')}</p>}
             </section>
           )}
-          {showRest && unsigned.length > 0 && (
-            <section>
-              <h2>Sign missing <b>{unsigned.length}</b></h2>
-              <ul className="names">{unsigned.map((s) => <li key={s.id} className="unsigned"><button type="button" onClick={() => askNotebook(s)}><i>{s.rollNo}</i>{s.name}</button></li>)}</ul>
-              <p>The homework may be done. Show your notebook to your teacher.</p>
-            </section>
-          )}
-          {excused.length > 0 && <p>Excused: {excused.map((s) => s.name).join(', ')}</p>}
+          {excused.length > 0 && <p>{t('छूट', 'Excused')}: {excused.map((s) => s.name).join(', ')}</p>}
           <div className="dock">
             <div className="panel-actions">
-              <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>Lucky check</button>
-              {!allDone && <button type="button" className="btn light big" disabled={data.open} onClick={() => (showRest ? setShowRest(false) : readRest())}>{showRest ? 'Hide the rest' : 'Show the rest'}</button>}
-              <button type="button" className="btn light big" onClick={() => tell('joke')}>Joke</button>
+              <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>{t('लकी चेक', 'Lucky check')}</button>
+              {rest.length > 0 && <button type="button" className="btn light big" onClick={() => (showRest ? setShowRest(false) : readRest())}>{showRest ? t('बाकी नाम छुपाओ', 'Hide the rest') : t('बाकी नाम दिखाओ', 'Show the rest')}</button>}
+              <button type="button" className="btn light big" onClick={() => tell('joke')}>{t('चुटकुला', 'Joke')}</button>
             </div>
             <form className="ask" onSubmit={send}>
-              {canListen && <button type="button" className={`btn big ${ear ? 'danger' : 'accent'}`} onClick={hear}>{ear ? 'Stop' : 'Speak'}</button>}
-              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label="Ask Copy Bhai" placeholder="Ask Copy Bhai: who did not do homework?" />
-              <button type="submit" className="btn light big" disabled={action.busy || !text.trim()}>Ask</button>
-              {canListen && <small className="light-note">To understand speech, the browser may send the sound to its maker’s servers.</small>}
+              {canListen && <button type="button" className={`btn big ${ear ? 'danger' : 'accent'}`} onClick={hear}>{ear ? t('रुको', 'Stop') : t('बोलकर पूछो', 'Speak')}</button>}
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label={t('कॉपी भाई से पूछो', 'Ask Copy Bhai')} placeholder={t('कॉपी भाई से पूछो: किसने होमवर्क नहीं किया?', 'Ask Copy Bhai: who did not do homework?')} />
+              <button type="submit" className="btn light big" disabled={action.busy || !text.trim()}>{t('पूछो', 'Ask')}</button>
+              {canListen && <small className="light-note">{t('बोली हुई बात समझने के लिए ब्राउज़र आवाज़ को अपनी कंपनी के सर्वर पर भेज सकता है।', 'To understand speech, the browser may send the sound to its maker’s servers.')}</small>}
             </form>
           </div>
         </main>
       </div>
 
       {lucky && data.lucky && (
-        <Dialog wide title="Today’s lucky names! Show your notebooks" onClose={() => setLucky(false)}>
+        <Dialog wide title={t('आज के लकी नाम! कॉपी दिखाओ', 'Today’s lucky names! Show your notebooks')} onClose={() => setLucky(false)}>
           <div className="lucky">{data.lucky.map((s) => (
             <div key={s.id} className={s.result ?? ''}>
               <i>{s.rollNo}</i><strong>{s.name}</strong>
-              {[['passed', 'Notebook is fine'], ['failed', 'Homework missing']].map(([result, name]) => (
+              {[['passed', t('कॉपी सही है', 'Notebook is fine')], ['failed', t('होमवर्क नहीं मिला', 'Homework missing')]].map(([result, name]) => (
                 <button type="button" key={result} className="btn outline" aria-pressed={s.result === result} disabled={action.busy}
                   onClick={() => action.run(async () => { await api.put(`/classes/${id}/lucky/${s.id}`, { day: data.day, result }); await reload(); })}>{name}</button>
               ))}
@@ -266,7 +237,7 @@ export function Panel({ device = null }) {
       {activity && (
         <Dialog wide title={activity.student.name} onClose={() => { quiet(); setActivity(null); }}>
           <p className="activity">{activity.text}</p>
-          <button type="button" className="btn outline big" onClick={() => giveActivity(activity.student)}>Change activity</button>
+          <button type="button" className="btn outline big" onClick={() => giveActivity(activity.student)}>{t('एक्टिविटी बदलो', 'Change activity')}</button>
         </Dialog>
       )}
     </div>

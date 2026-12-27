@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "frontend-design@anthropic-plugin-directory": true,
+    "superpowers@anthropic-plugin-directory": true,
+    "code-review-anthropics@anthropic-plugin-directory": true,
+    "playwright@anthropic-plugin-directory": true,
+    "security-guidance@anthropic-plugin-directory": true,
+    "figma@claude-plugins-official": true,
+    "superdesign@anthropic-plugin-directory": true,
+    "context7@anthropic-plugin-directory": true,
+    "skill-creator@anthropic-plugin-directory": true,
+    "github@anthropic-plugin-directory": true
+  }
+}

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
-import { Icon } from './icons.jsx';
 
 /** Load data for a page. `reload` refreshes it without clearing the screen. */
 export function useLoad(path) {
@@ -21,12 +20,8 @@ export function useLoad(path) {
 }
 
 export function Loading({ error, signIn }) {
-  // The free server sleeps when nobody uses it, and an empty "Loading" for a minute looks broken.
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(timer); }, []);
   if (error?.status === 401 && signIn) return <main className="center"><p>Please sign in.</p><Link className="btn primary" to={signIn}>Sign in</Link></main>;
-  if (error?.code === 'change_password') return <main className="center"><p>{error.message}.</p><Link className="btn primary" to="/staff">Choose a password</Link></main>;
-  return <main className="center"><p role={error ? 'alert' : 'status'}>{error ? error.message : slow ? 'Waking up the portal. This can take up to a minute, please keep this page open…' : 'Loading…'}</p></main>;
+  return <main className="center"><p role={error ? 'alert' : 'status'}>{error ? error.message : 'Loading…'}</p></main>;
 }
 
 /** Runs one action at a time and keeps its error message. */
@@ -59,70 +54,51 @@ export function Dialog({ title, onClose, children, wide }) {
   );
 }
 
-export function PasswordForm({ currentLabel = 'Current password', onDone }) {
+function ChangePassword({ onClose }) {
   const { busy, error, run } = useAction();
+  const [done, setDone] = useState(false);
   const submit = (e) => {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget));
-    run(async () => { await api.post('/auth/password', values); await onDone(); });
+    run(async () => { await api.post('/auth/password', values); setDone(true); });
   };
   return (
-    <form onSubmit={submit}>
-      <Field label={currentLabel}><input name="current" type="password" autoComplete="current-password" required /></Field>
-      <Field label="New password" hint="At least 8 characters"><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
-      <ErrorNote>{error?.message}</ErrorNote>
-      <button className="btn primary" disabled={busy}>Change password</button>
-    </form>
-  );
-}
-
-function ChangePassword({ onClose }) {
-  const [done, setDone] = useState(false);
-  return (
     <Dialog title="Change password" onClose={onClose}>
-      {done ? <p role="status">Your password is changed. Other devices are signed out.</p> : <PasswordForm onDone={() => setDone(true)} />}
+      {done ? <p role="status">Your password is changed. Other devices are signed out.</p> : (
+        <form onSubmit={submit}>
+          <Field label="Current password"><input name="current" type="password" autoComplete="current-password" required /></Field>
+          <Field label="New password" hint="At least 8 characters"><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
+          <ErrorNote>{error?.message}</ErrorNote>
+          <button className="btn primary" disabled={busy}>Change password</button>
+        </form>
+      )}
     </Dialog>
   );
 }
 
-/** The frame of every staff page: a side bar on a computer, a bar at the bottom on a phone. nav: [{ key, name, icon, active, onOpen }] */
-export function StaffPage({ title, subtitle, back, nav = [], actions, children }) {
+export function StaffPage({ title, back, actions, children }) {
   const [changing, setChanging] = useState(false);
-  const [account, setAccount] = useState(false);
   const signOut = async () => {
     await api.post('/auth/logout', { kind: 'staff' });
-    window.location.assign('/');
+    window.location.assign('/staff');
   };
   return (
-    <div className="shell">
-      <header className="side">
-        <Link to={back ?? '/staff'} className="brand">{back && <Icon name="back" />}<b>easyStudy</b></Link>
-        {nav.length > 0 && (
-          <nav aria-label="Pages">{nav.map((n) => (
-            <button type="button" key={n.key} aria-current={n.active ? 'page' : undefined} onClick={n.onOpen}><Icon name={n.icon} /><span>{n.name}</span></button>
-          ))}</nav>
-        )}
-        <button type="button" className="account" onClick={() => setAccount(true)}><Icon name="account" /><span>Account</span></button>
+    <>
+      <header className="topbar">
+        <Link to={back ?? '/staff'} className="brand">{back ? '← ' : ''}<b>easyStudy</b></Link>
+        <div className="row">
+          <button type="button" className="btn ghost-light" onClick={() => setChanging(true)}>Change password</button>
+          <button type="button" className="btn ghost-light" onClick={signOut}>Sign out</button>
+        </div>
       </header>
       <main className="page">
-        <div className="page-head"><div><h1>{title}</h1>{subtitle && <p className="subtitle">{subtitle}</p>}</div><div className="row">{actions}</div></div>
+        <div className="page-head"><h1>{title}</h1><div className="row">{actions}</div></div>
         {children}
       </main>
-      {account && (
-        <Dialog title="Account" onClose={() => setAccount(false)}>
-          <div className="stack">
-            <button type="button" className="btn outline" onClick={() => { setAccount(false); setChanging(true); }}>Change password</button>
-            <button type="button" className="btn primary" onClick={signOut}>Sign out</button>
-          </div>
-        </Dialog>
-      )}
       {changing && <ChangePassword onClose={() => setChanging(false)} />}
-    </div>
+    </>
   );
 }
-
-/** A number that answers one question. */
-export const Stat = ({ value, label, tone = '' }) => <div className={`stat ${tone}`}><b>{value}</b><span>{label}</span></div>;
 
 export const STATUS = {
   done: ['किया', 'Done'],
@@ -131,10 +107,6 @@ export const STATUS = {
   excused: ['छूट', 'Excused'],
 };
 export const StatusTag = ({ status, t = (_hi, en) => en }) => <span className={`tag ${status}`}>{t(...STATUS[status])}</span>;
-
-export const MARKS = [['verified', 'Notebook checked'], ['not_done', 'Not done'], ['excused', 'Excused'], ['diary', 'Signed in diary']];
-
-export const RELATIONS = { mother: 'Mother', father: 'Father', guardian: 'Guardian' };
 
 export const REASONS = {
   not_understood: ['समझ नहीं आया', 'Did not understand'],

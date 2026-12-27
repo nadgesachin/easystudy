@@ -27,12 +27,6 @@ const LINES = {
     ['{name}, तुम्हारे लिए एक मज़ेदार काम। {activity}!', '{name}, here is something fun for you. {activity}!'],
     ['ढम ढम ढम! {name}, आज का मिशन है: {activity}!', 'Drum roll! {name}, your mission today: {activity}!'],
   ],
-  unsigned: [
-    ['इनकी डायरी पर साइन नहीं है। {names}। काम किया हो तो अपनी कॉपी टीचर को दिखाओ!', 'No sign from home for {names}. If you did the work, show your teacher your notebook!'],
-  ],
-  notebook: [
-    ['{name}, घर से साइन नहीं आया। अपनी कॉपी टीचर को दिखाओ, फिर तुम्हारा नाम भी चमकेगा!', '{name}, there is no sign from home. Show your teacher your notebook, then your name will shine too!'],
-  ],
   noRoll: [['इस रोल नंबर का कोई बच्चा नहीं मिला।', 'I could not find that roll number.']],
   lucky: [
     ['आज के लकी नाम हैं {names}। अपनी कॉपी दिखाओ!', 'Today’s lucky names are {names}. Show your notebooks!'],
@@ -54,12 +48,11 @@ const LINES = {
 
 const last = {};
 
-/** Picks a version other than last time's and fills in the {blanks}. Gives it in both languages: the panel shows English and may speak Hindi. */
-export function line(name, values = {}, random = Math.random) {
+/** Picks a version other than last time's and fills in the {blanks}. */
+export function line(name, lang, values = {}, random = Math.random) {
   const versions = LINES[name];
   let i = Math.floor(random() * versions.length);
   if (versions.length > 1 && i === last[name]) i = (i + 1) % versions.length;
   last[name] = i;
-  const [hi, en] = versions[i].map((words) => words.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ''));
-  return { hi, en };
+  return versions[i][lang === 'hi' ? 0 : 1].replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
 }

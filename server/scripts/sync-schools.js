@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { connect } from '../src/setup.js';
+import { config } from '../src/config.js';
 import { syncSchools } from '../src/schools/source.js';
 
-await connect();
+await mongoose.connect(config.mongoUri);
 try {
   console.log('School list updated:', await syncSchools());
 } catch (error) {

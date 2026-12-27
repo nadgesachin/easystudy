@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { api } from '../api.js';
+import { canSpeak, hush, say } from '../bot/speech.js';
 import { dayName, errorText, LangButton, timeText, useLang } from '../lang.jsx';
 import { CountUp, ProgressView } from '../fx.jsx';
 import { Icon } from '../icons.jsx';
@@ -57,14 +59,22 @@ function ParentSignIn({ onDone }) {
 
 function Child({ child, reload }) {
   const { t, lang } = useLang();
-  const [tab, setTab] = useState('today');
+  const [params, setParams] = useSearchParams();
+  // A notification opens the page it is about.
+  const [tab, setTab] = useState(() => (['progress', 'messages'].includes(params.get('tab')) ? params.get('tab') : 'today'));
+  const unread = child.notices.filter((n) => !n.seen).length;
   const [dueOn, setDueOn] = useState(null);
   const [kid, setKid] = useState(false);
   const { data: progress, error, reload: reloadProgress } = useLoad(`/parent/children/${child.id}/progress`);
   const day = child.days.find((d) => d.dueOn === dueOn) ?? child.days.find((d) => d.items.some((i) => !i.signedAt)) ?? child.days.at(-1);
+  useEffect(() => {
+    if (tab !== 'messages' || !unread) return;
+    // If this fails, the messages simply count as unread until the next visit.
+    api.post(`/parent/children/${child.id}/seen`).then(reload).catch(() => {});
+  }, [tab, unread, child.id, reload]);
   const refresh = () => Promise.all([reload(), reloadProgress()]);
-  // The newest message waits on the first page, so a parent who opens only that page still sees it.
-  const news = child.notices[0];
+  // The newest unread message waits on the first page, so a parent who opens only that page still sees it.
+  const news = child.notices.find((n) => !n.seen);
   const tabs = [['today', t('आज', 'Today'), 'homework'], ['progress', t('प्रोग्रेस', 'Progress'), 'progress'], ['messages', t('मैसेज', 'Messages'), 'messages']];
   return (
     <>
@@ -98,7 +108,7 @@ function Child({ child, reload }) {
             <section className="sheet field-sheet"><h2>{t('पिछले 5 हफ़्ते', 'The last 5 weeks')}</h2>{progress ? <ProgressView progress={progress} name={child.name.split(' ')[0]} t={t} lang={lang} /> : <p role={error ? 'alert' : 'status'}>{error ? errorText(error, t) : t('रुकिए…', 'Please wait…')}</p>}</section>
             {child.pending.length > 0 && (
               <section className="sheet">
-                <h2>{t('पुराना बाकी काम', 'Older unfinished work')}</h2>
+                <h2>{t('पुराना बाकी काम', 'Older work to finish')}</h2>
                 <p>{t('पूरा करके टीचर को दिखाएँ, फिर ये यहाँ से हट जाएगा।', 'Finish it and show the teacher. It then leaves this list.')}</p>
                 <ul className="ruled">{child.pending.slice(0, 5).map((p) => <Pending key={p.id} item={p} />)}</ul>
                 {child.pending.length > 5 && <details><summary>{t(`और ${child.pending.length - 5}`, `${child.pending.length - 5} more`)}</summary><ul className="ruled">{child.pending.slice(5).map((p) => <Pending key={p.id} item={p} />)}</ul></details>}
@@ -114,7 +124,7 @@ function Child({ child, reload }) {
         )}
       </main>
       <nav className="tabbar" aria-label={t('पेज', 'Pages')}>{tabs.map(([key, name, icon]) => (
-        <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); window.scrollTo(0, 0); }}><Icon name={icon} /><span>{name}</span></button>
+        <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); if (params.has('tab')) setParams({}, { replace: true }); window.scrollTo(0, 0); }}><Icon name={icon} /><span>{name}{key === 'messages' && unread > 0 && <em className="dot">{unread}<span className="sr"> {t('नए', 'new')}</span></em>}</span></button>
       ))}</nav>
       {kid && <KidView child={child} progress={progress} onClose={() => setKid(false)} />}
     </>
@@ -122,15 +132,16 @@ function Child({ child, reload }) {
 }
 
 function Pending({ item }) {
-  const { lang } = useLang();
-  return <li><b>{item.subject}</b> {item.title} <small>{dayName(item.dueOn, lang)}</small></li>;
+  const { t, lang } = useLang();
+  return <li><b>{item.subject}</b> {item.title} <small>{dayName(item.dueOn, lang)}{item.away && `. ${t('बच्चा उस दिन नहीं था या बीमार था', 'Missed while absent or ill')}`}</small></li>;
 }
 
 function Messages({ notices, child }) {
   const { t, lang } = useLang();
+  useEffect(() => hush, []);
   return (
     <ul className="notices">{notices.map((n) => (
-      <li key={n.id}><p>{n.text}</p><small>{n.by}, {timeText(n.at, lang)}{n.private && `. ${t(`सिर्फ़ ${child.name} के लिए`, `Only about ${child.name}`)}`}</small></li>
+      <li key={n.id}><div className="row between"><p>{n.text}</p>{canSpeak && <button type="button" className="round" onClick={() => say(n.text, { rate: 0.9 })} aria-label={t('सुनो', 'Listen')}><Icon name="sound" /></button>}</div><small>{n.by}, {timeText(n.at, lang)}{n.private && `. ${t(`सिर्फ़ ${child.name} के लिए`, `Only about ${child.name}`)}`}</small></li>
     ))}</ul>
   );
 }

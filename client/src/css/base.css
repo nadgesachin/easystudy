@@ -33,3 +33,5 @@ body { background: var(--soft); }
   .page { padding: 6px 14px 110px; } .card { padding: 18px; } .stats { grid-template-columns: 1fr 1fr; gap: 10px; } .stat { padding: 12px 14px; } .stat b { font-size: 26px; } .search { max-width: none; } .split > aside { order: 1; } .cover-main { gap: 0; } .flyer { width: 250px; }
 }
 @media print { .sky, .top { display: none; } .page-head { color: var(--ink); } }
+.check small { display: block; margin-top: 4px; }
+.ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 12px 0 18px; }

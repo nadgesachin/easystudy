@@ -24,6 +24,7 @@ export function CheckTab({ id, onChange }) {
   const [one, setOne] = useState(null);
   const [touched, setTouched] = useState(new Set());
   const [told, setTold] = useState(0);
+  const [diaries, setDiaries] = useState(null); // ids of the ticked children
   const { data, error, reload } = useLoad(`/classes/${id}/check${day ? `?day=${day}` : ''}`);
   const action = useAction();
   if (!data) return <Loading error={error} />;
@@ -36,7 +37,7 @@ export function CheckTab({ id, onChange }) {
     return marks.size === 1 ? [...marks][0] : null;
   };
   // A row stays in place after a tap, so the next child does not jump under the finger.
-  const needsLook = (s) => s.status === 'unsigned' || s.status === 'not_done' || touched.has(s.id) || mineOf(s).some((i) => (i.mark && i.mark !== 'verified') || i.via === 'diary');
+  const needsLook = (s) => s.status === 'unsigned' || s.status === 'not_done' || touched.has(s.id) || mineOf(s).some((i) => (i.mark && i.mark !== 'verified') || i.via === 'diary' || i.reason === 'ill');
   const shown = data.students.filter(needsLook);
   const save = (path, body) => action.run(async () => { await api.put(path, body); await reload(); onChange(); });
   const open = (s) => { setTouched((now) => new Set(now).add(s.id)); setOne(s.id); };
@@ -45,6 +46,14 @@ export function CheckTab({ id, onChange }) {
   const count = (status) => data.students.filter((s) => s.status === status).length;
   const signedOnly = data.students.flatMap(mineOf).filter((i) => ['self', 'helped'].includes(i.answer) && !i.mark).length;
   const allFine = () => action.run(async () => { const { marked } = await api.put(`/classes/${id}/check`, { day: data.day }); setTold(marked); await reload(); onChange(); });
+  const noSign = data.students.filter((s) => mineOf(s).some((i) => i.status === 'unsigned'));
+  const saveDiaries = () => action.run(async () => {
+    await api.put(`/classes/${id}/diaries`, { day: data.day, studentIds: diaries });
+    setTouched((now) => new Set([...now, ...diaries]));
+    setDiaries(null);
+    await reload();
+    onChange();
+  });
   const detail = one && data.students.find((s) => s.id === one);
 
   return (
@@ -66,7 +75,7 @@ export function CheckTab({ id, onChange }) {
       </div>
       <ErrorNote>{action.error?.message}</ErrorNote>
       <Faces students={data.students} onOpen={open} />
-      {shown.length > 0 && <h3>To look at</h3>}
+      {shown.length > 0 && <div className="row between"><h3>To look at</h3>{noSign.length > 1 && <button type="button" className="btn outline" onClick={() => setDiaries([])}>Signed in diary: several at once</button>}</div>}
       {!shown.length && <p className="success">Every child’s homework is done and signed.</p>}
       <ul className="check-list">{shown.map((s) => (
         <li key={s.id}>
@@ -77,7 +86,7 @@ export function CheckTab({ id, onChange }) {
           </div>
           <div className="subjects">{s.items.map((i) => {
             const h = data.homework.find((x) => x.id === i.homeworkId);
-            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => open(s)}>{h.subject}{i.reason === 'not_understood' && `: stuck${i.stuck ? `, ${i.stuck}` : ''}`}</button>;
+            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => open(s)}>{h.subject}{i.reason && !i.mark && `: ${i.reason === 'not_understood' ? `stuck${i.stuck ? `, ${i.stuck}` : ''}` : REASONS[i.reason][1].toLowerCase()}`}</button>;
           })}</div>
           {mine.length > 0 && <div className="marks">
             {DAY_MARKS.map(([value, name, icon]) => <button type="button" key={value} className={value} aria-pressed={markOf(s) === value} disabled={action.busy} onClick={() => markDay(s, markOf(s) === value ? null : value)}><Icon name={icon} />{name}</button>)}
@@ -87,6 +96,17 @@ export function CheckTab({ id, onChange }) {
           </div>}
         </li>
       ))}</ul>
+      {diaries && (
+        <Dialog title="Whose diary is signed?" onClose={() => setDiaries(null)}>
+          <p>Tick the children whose paper diary has a sign from home for {dayName(data.day)}. Answers and marks that are already there stay.</p>
+          <button type="button" className="btn quiet" onClick={() => setDiaries(diaries.length === noSign.length ? [] : noSign.map((s) => s.id))}>{diaries.length === noSign.length ? 'Tick none' : 'Tick all'}</button>
+          <div className="ticks">{noSign.map((s) => (
+            <label key={s.id} className="check"><input type="checkbox" checked={diaries.includes(s.id)} onChange={(e) => setDiaries(e.target.checked ? [...diaries, s.id] : diaries.filter((x) => x !== s.id))} /><span>{s.rollNo}. {s.name}</span></label>
+          ))}</div>
+          <ErrorNote>{action.error?.message}</ErrorNote>
+          <button type="button" className="btn primary" disabled={action.busy || !diaries.length} onClick={saveDiaries}>{diaries.length ? `Save ${diaries.length} ${diaries.length === 1 ? 'diary' : 'diaries'}` : 'Save'}</button>
+        </Dialog>
+      )}
       {detail && (
         <Dialog title={detail.name} onClose={() => setOne(null)}>
           {detail.items.map((i) => {

@@ -91,7 +91,7 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
         ))}
         <datalist id="subjects">{SUBJECTS.map((s) => <option key={s} value={s} />)}</datalist>
         <button type="button" className="btn quiet" onClick={() => setRows([...rows, blank()])}>+ Another subject</button>
-        {planned > 0 && <p className={over ? 'hint' : ''}>{over ? `With this the class has about ${week} minutes this week. The guide for this class is ${room.load.limit}.` : `About ${planned} minutes in all.`}</p>}
+        {planned > 0 && <p className={over ? 'hint' : ''}>{room.load.limit === 0 ? `About ${planned} minutes. The School Bag Policy 2020 asks for no written homework in classes 1 and 2, so better something to talk about, draw or play.` : over ? `With this the class has about ${week} minutes this week. The guide for this class is ${room.load.limit}.` : `About ${planned} minutes in all.`}</p>}
         <ErrorNote>{error && `${error.message}${sent ? `. ${sent} already given, the rest is still here.` : ''}`}</ErrorNote>
         <button className="btn primary" disabled={busy || !ready.length}>{busy ? 'Sending…' : ready.length > 1 ? `Give homework in ${ready.length} subjects` : 'Give homework'}</button>
       </form>

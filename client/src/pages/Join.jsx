@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import { api } from '../api.js';
 import { errorText, LangButton, useLang } from '../lang.jsx';
@@ -22,7 +22,7 @@ export function Join() {
   const addChild = () => action.run(async () => { await api.post(`/invite/${token}/claim`); navigate('/parent', { replace: true }); });
 
   let body;
-  if (error) body = <><h1>{t('QR कोड काम नहीं कर रहा', 'This QR code does not work')}</h1><ErrorNote>{errorText(error, t)}</ErrorNote></>;
+  if (error) body = <><h1>{t('QR कोड काम नहीं कर रहा', 'This QR code does not work')}</h1><ErrorNote>{errorText(error, t)}</ErrorNote><p>{t('आपने इस फ़ोन पर पहले रजिस्टर किया है? तो नया QR कोड नहीं चाहिए।', 'Did you register on this phone before? Then you do not need a new QR code.')}</p><Link className="btn primary big" to="/parent">{t('easyStudy खोलें', 'Open easyStudy')}</Link></>;
   else if (!data) body = <p role="status">{t('खुल रहा है…', 'Loading…')}</p>;
   else {
     const names = data.children.map((c) => c.name).join(', ');

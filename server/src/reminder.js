@@ -22,8 +22,8 @@ const clockTime = (time) => { const [h, m] = time.split(':'); return `${h % 12 |
 // Messages can appear on a locked phone, so they never carry the child's name.
 const MESSAGES = {
   reminder: {
-    hi: { title: 'होमवर्क साइन करना बाकी है', body: `बच्चे की कॉपी देखकर साइन कर दीजिए। समय सुबह ${clockTime(config.cutoff)} बजे तक है।` },
-    en: { title: 'Homework is waiting for your sign', body: `Check the notebook and sign. You have until ${clockTime(config.cutoff)} in the morning.` },
+    hi: { title: 'होमवर्क साइन करना बाकी है', body: `बस देख लीजिए कि काम हुआ या नहीं, फिर साइन कर दीजिए। सवाल जाँचने की ज़रूरत नहीं। समय सुबह ${clockTime(config.cutoff)} बजे तक है।` },
+    en: { title: 'Homework is waiting for your sign', body: `Just see if it was done, then sign. No need to check the answers. You have until ${clockTime(config.cutoff)} in the morning.` },
   },
   notice: {
     hi: { title: 'टीचर का मैसेज', body: 'पढ़ने के लिए easyStudy खोलें।' },
@@ -32,6 +32,10 @@ const MESSAGES = {
   explained: {
     hi: { title: 'टीचर ने फिर से समझाया', body: 'जो सवाल समझ नहीं आया था, वह आज क्लास में समझाया गया।' },
     en: { title: 'The teacher explained it again', body: 'The question that was hard was explained in class today.' },
+  },
+  changed: {
+    hi: { title: 'होमवर्क बदला गया है', body: 'टीचर ने होमवर्क ठीक किया है। एक बार फिर देखकर साइन कर दीजिए।' },
+    en: { title: 'The homework was changed', body: 'The teacher corrected the homework. Please look and sign once more.' },
   },
   weekly: {
     hi: { title: 'हफ़्ते का सार तैयार है', body: 'इस हफ़्ते होमवर्क कैसा रहा, easyStudy में देखें।' },
@@ -51,7 +55,7 @@ export async function notify(parentId, phone, kind) {
   try {
     await transport.send(
       { endpoint: phone.endpoint, keys: { p256dh: phone.keys.p256dh, auth: phone.keys.auth } },
-      JSON.stringify(MESSAGES[kind][phone.lang === 'hi' ? 'hi' : 'en']),
+      JSON.stringify({ kind, ...MESSAGES[kind][phone.lang === 'hi' ? 'hi' : 'en'] }),
       { vapidDetails: config.push, TTL: 3 * 3600, urgency: 'high', timeout: 10000 },
     );
     return true;

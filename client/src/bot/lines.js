@@ -23,6 +23,18 @@ const LINES = {
     ['इनका काम अभी बाकी है। {names}। कोई बात नहीं, आज पूरा कर लेंगे!', 'These children still have work to finish. {names}. No problem, we will finish it today!'],
     ['इनकी कॉपी मुझे ढूँढ रही है। {names}। मिलकर पूरा करते हैं!', 'These notebooks are still waiting. {names}. Let’s finish together!'],
   ],
+  // For classes where the names of these children stay on the teacher's phone.
+  restCount: [
+    ['अभी ज़मीन पर बची पतंगें: {n}। कोई बात नहीं, आज पूरा करके टीचर को दिखाओ, फिर उड़ेगी!', 'Kites still on the ground: {n}. Finish today, and up they go!'],
+    ['इतनी पतंगें हवा का इंतज़ार कर रही हैं: {n}। मिलकर उड़ाते हैं!', 'Kites waiting for the wind: {n}. Let’s get them up together!'],
+  ],
+  unsignedCount: [
+    ['जिनके घर से साइन नहीं आया: {n}। काम किया हो तो अपनी कॉपी टीचर को दिखाओ!', 'No sign from home yet: {n}. Show your teacher your notebook!'],
+  ],
+  notHere: [['ये बात मैं सबके सामने नहीं बताता। टीचर के फ़ोन पर देखो!', 'I do not say that in front of everyone. It is on the teacher’s phone!']],
+  mission: [
+    ['ढम ढम ढम! पूरी क्लास का मिशन: {activity}! कौन करेगा?', 'Drum roll! A mission for the class: {activity}! Who wants to try?'],
+  ],
   activity: [
     ['{name}, तुम्हारे लिए एक मज़ेदार काम। {activity}!', '{name}, here is something fun for you. {activity}!'],
     ['ढम ढम ढम! {name}, आज का मिशन है: {activity}!', 'Drum roll! {name}, your mission today: {activity}!'],

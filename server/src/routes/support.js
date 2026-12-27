@@ -58,7 +58,7 @@ support.get('/classes/:id/children/:studentId', async (req, res) => {
 
 support.get('/classes/:id/support', async (req, res) => {
   const room = await managedClass(req, req.params.id);
-  const [cases, alerts] = await Promise.all([
+  const [cases, { missed }] = await Promise.all([
     SupportCase.find({ classroom: room._id, $or: [{ outcome: null }, { closedAt: { $gt: new Date(clock.now() - 30 * 86400000) } }] }).sort('lastStepAt').populate('student', 'name rollNo').lean(),
     missedAlerts(room._id),
   ]);
@@ -68,7 +68,7 @@ support.get('/classes/:id/support', async (req, res) => {
   res.json({
     open: open.map(row), closed: known.filter((c) => c.outcome).map(row),
     // The portal only suggests. Whether a child needs a plan is the teacher's decision.
-    suggested: alerts.filter((a) => !open.some((c) => c.student._id.equals(a.student.id))),
+    suggested: missed.filter((a) => !open.some((c) => c.student._id.equals(a.student.id))),
   });
 });
 

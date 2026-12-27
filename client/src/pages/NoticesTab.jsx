@@ -29,7 +29,7 @@ export function NoticesTab({ id }) {
       <h2>Sent messages</h2>
       {!data.notices.length && <p>No messages in the last 30 days.</p>}
       <ul className="notices">{data.notices.map((n) => (
-        <li key={n.id}><p>{n.text}</p><div className="row between"><small>{n.by}, {timeText(n.at)}. {n.student ? `Only ${n.student}` : 'Whole class'}</small><button type="button" className="btn quiet" disabled={action.busy} onClick={() => remove(n)}>Delete</button></div></li>
+        <li key={n.id}><p>{n.text}</p><div className="row between"><small>{n.by}, {timeText(n.at)}. {n.student ? `Only ${n.student}. ${!n.phones ? 'No phone registered yet: tell them another way' : n.seen ? 'Opened by the family' : 'Not opened yet'}` : `Whole class. Opened by ${n.seen} of ${n.phones} families with a phone`}</small><button type="button" className="btn quiet" disabled={action.busy} onClick={() => remove(n)}>Delete</button></div></li>
       ))}</ul>
       </div>
     </section>

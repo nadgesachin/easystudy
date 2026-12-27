@@ -153,6 +153,7 @@ export function Goal({ goal, t = (_hi, en) => en }) {
         <i style={{ width: `${goal.percent}%` }} /><em style={{ left: `${goal.target}%` }} />
       </div>
       <p>{goal.reached ? t('लक्ष्य पूरा! इनाम:', 'Goal reached! Reward:') : t('इनाम:', 'Reward:')} {goal.reward}</p>
+      {goal.waiting && goal.percent > 0 && <small>{t('आधे से ज़्यादा साइन अभी बाकी हैं।', 'More than half of the signs are still missing.')}</small>}
     </div>
   );
 }

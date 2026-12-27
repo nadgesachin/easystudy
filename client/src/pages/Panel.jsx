@@ -60,12 +60,13 @@ export function Panel({ device = null }) {
   if (!data.day) return <div className="panel"><Sky /><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
 
   const done = data.students.filter((s) => s.status === 'done');
+  // Without names (the usual setting) these lists stay empty and only the counts are known here.
   const rest = data.students.filter((s) => s.status === 'not_done');
   // Nobody signed at home. That says nothing about the child's work, so it is never called "not done".
   const unsigned = data.students.filter((s) => s.status === 'unsigned');
-  const allDone = !rest.length && !unsigned.length;
-  const excused = data.students.filter((s) => s.status === 'excused');
-  const counted = data.students.length - excused.length;
+  const { counts } = data;
+  const allDone = !counts.not_done && !counts.unsigned;
+  const counted = counts.done + counts.not_done + counts.unsigned;
   const doubts = data.open ? [] : data.doubts;
   const namesOf = (list) => list.map((s) => s.name).join(', ');
 
@@ -94,14 +95,20 @@ export function Panel({ device = null }) {
     if (data.open) return tell('open');
     if (allDone) return tell('allDone');
     setScene('rest');
+    if (!data.names) {
+      if (counts.not_done && !await tell('restCount', { n: counts.not_done })) return undefined;
+      return counts.unsigned ? tell('unsignedCount', { n: counts.unsigned }) : undefined;
+    }
     if (rest.length && !await tell('rest', { names: namesOf(rest) })) return undefined;
     return unsigned.length ? tell('unsigned', { names: namesOf(unsigned) }) : undefined;
   };
   const askNotebook = (student) => tell('notebook', { name: student.name.split(' ')[0] });
-  const giveActivity = (student) => {
+  /** Without a child it is a mission for the whole class. */
+  const giveActivity = (student = null) => {
     const others = data.activities.filter((a) => a !== activity?.text);
     const from = others.length ? others : data.activities;
     const text = from[Math.floor(Math.random() * from.length)];
+    if (!student) { setActivity({ student, text }); return tell('mission', { activity: text }); }
     given.current.add(student.id);
     setActivity({ student, text });
     return tell('activity', { name: student.name.split(' ')[0], activity: text });
@@ -117,14 +124,15 @@ export function Panel({ device = null }) {
   const praiseFor = (rollNo) => {
     if (!rollNo) return done.length ? praise(done[Math.floor(Math.random() * done.length)]) : tell('none');
     const student = data.students.find((s) => s.rollNo === rollNo);
-    return student ? praise(student) : tell('noRoll');
+    return student ? praise(student) : tell(data.names ? 'noRoll' : 'notHere');
   };
   const activityFor = (rollNo) => {
     if (rollNo) {
       const student = data.students.find((s) => s.rollNo === rollNo);
-      if (!student) return tell('noRoll');
+      if (!student) return tell(data.names ? 'noRoll' : 'notHere');
       return student.status === 'unsigned' ? askNotebook(student) : giveActivity(student);
     }
+    if (!data.names) return giveActivity();
     if (data.open) return tell('open');
     if (!rest.length) return tell(allDone ? 'allDone' : 'unsigned', { names: namesOf(unsigned) });
     return giveActivity(rest.find((s) => !given.current.has(s.id)) ?? rest[0]);
@@ -200,7 +208,7 @@ export function Panel({ device = null }) {
   let greeting;
   if (data.open) greeting = 'Sign-off is still open. The list is final in the morning.';
   else if (allDone) greeting = 'Amazing! Everyone finished.';
-  else if (done.length >= rest.length) greeting = `Well done! ${done.length} children finished their homework.`;
+  else if (done.length >= counts.not_done) greeting = `Well done! ${done.length} children finished their homework.`;
   else greeting = 'Let’s do better tomorrow!';
 
   return (
@@ -236,6 +244,15 @@ export function Panel({ device = null }) {
                 <p>Being stuck is fine. Who can show the first step?</p>
               </section>
             )}
+            {scene === 'rest' && !data.names && (
+              <section className="ground">
+                {counts.not_done > 0 && <><h2>Still on the ground <b>{counts.not_done}</b></h2>
+                  <ul aria-hidden="true">{Array.from({ length: Math.min(counts.not_done, 24) }, (_, i) => <li key={i} style={{ '--i': i }}><Kite n={i} pale tail={false} /></li>)}</ul>
+                  <p>Finish it today and show your teacher. Then your kite goes up too.</p></>}
+                {counts.unsigned > 0 && <><h2>Sign missing <b>{counts.unsigned}</b></h2><p>The homework may be done. Show your notebook to your teacher.</p></>}
+                <button type="button" className="btn accent big" onClick={() => giveActivity()}>A mission for the class</button>
+              </section>
+            )}
             {scene === 'rest' && rest.length > 0 && (
               <section>
                 <h2>Still to finish <b>{rest.length}</b></h2>
@@ -257,7 +274,7 @@ export function Panel({ device = null }) {
       </main>
       <footer className="dock">
         <div className="bot">
-          <Notebook mood={done.length >= rest.length ? 'happy' : 'calm'} talking={talking} />
+          <Notebook mood={done.length >= counts.not_done ? 'happy' : 'calm'} talking={talking} />
           <p className="bubble" role="status" key={said ?? greeting}>{said ?? greeting}</p>
         </div>
         <div className="flying"><b><CountUp to={done.length} /></b><span>of {counted} kites<br />are flying</span></div>
@@ -272,7 +289,7 @@ export function Panel({ device = null }) {
             </div>
             <form className="ask" onSubmit={send}>
               {canListen && <button type="button" className={`btn big ${ear ? 'danger' : 'accent'}`} onClick={hear}>{ear ? 'Stop' : 'Speak'}</button>}
-              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label="Ask Copy Bhai" placeholder="Ask Copy Bhai: who did not do homework?" />
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label="Ask Copy Bhai" placeholder="Ask Copy Bhai: who did the homework?" />
               <button type="submit" className="btn light big" disabled={action.busy || !text.trim()}>Ask</button>
               {canListen && <small className="light-note">To understand speech, the browser may send the sound to its maker’s servers.</small>}
             </form>
@@ -286,17 +303,18 @@ export function Panel({ device = null }) {
           <div className="lucky">{data.lucky.map((s, i) => (
             <div key={s.id} className={s.result ?? ''} style={{ '--i': i }}>
               <i>{s.rollNo}</i><strong>{s.name}</strong>
-              {[['passed', 'Notebook is fine'], ['failed', 'Homework missing']].map(([result, name]) => (
+              {[['passed', 'Notebook is fine'], ...(data.names ? [['failed', 'Homework missing']] : [])].map(([result, name]) => (
                 <button type="button" key={result} className="btn outline" aria-pressed={s.result === result} disabled={action.busy}
                   onClick={() => action.run(async () => { await api.put(`/classes/${id}/lucky/${s.id}`, { day: data.day, result }); await reload(); })}>{name}</button>
               ))}
             </div>
           ))}</div>
+          {!data.names && <p>Something missing? The teacher marks it on their own phone, not here.</p>}
           <ErrorNote>{action.error?.message}</ErrorNote>
         </Dialog>
       )}
       {activity && (
-        <Dialog wide title={activity.student.name} onClose={() => { quiet(); setActivity(null); }}>
+        <Dialog wide title={activity.student?.name ?? 'A mission for the class'} onClose={() => { quiet(); setActivity(null); }}>
           <p className="activity">{activity.text}</p>
           <button type="button" className="btn outline big" onClick={() => giveActivity(activity.student)}>Change activity</button>
         </Dialog>

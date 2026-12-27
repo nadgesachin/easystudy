@@ -3,7 +3,7 @@
 :root {
   --ink: #17324d; --quiet: #45647c; --cover: #0b6fc2; --cover-deep: #0a5ea6; --sky: #35b6ff; --leaf: #23862f;
   --rule: #cfe3f0; --soft: #e9f6fd; --margin: #ff5470; --yellow: #ffcf24;
-  --good: #1f7d2c; --good-bg: #daf5d2; --bad: #b8213f; --bad-bg: #ffe1e6; --wait: #7a5200; --wait-bg: #fff0c2;
+  --good: #1b7228; --good-bg: #daf5d2; --bad: #b8213f; --bad-bg: #ffe1e6; --wait: #7a5200; --wait-bg: #fff0c2;
   --display: 'Fredoka Variable', 'Baloo 2', 'Mukta', sans-serif; --press: inset 0 -5px 0 rgb(23 50 77 / .2);
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -86,7 +86,7 @@ dialog > * + * { margin-top: 14px; } dialog > header { display: flex; justify-co
 .code { font: 700 clamp(52px, 8vw, 110px)/1.1 var(--display); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
 .quiet-link { justify-self: center; padding: 8px; } .plain-form { display: grid; gap: 10px; }
 .slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; } .slips article { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border: 1px dashed var(--quiet); font-size: 15px; line-height: 1.35; break-inside: avoid; } .slips img { width: 100%; } .slips p { margin-top: 4px; } .no-print { display: grid; gap: 12px; }
-@media print { .no-print { display: none; } .page { padding: 0; } .slips { grid-template-columns: 1fr 1fr; } }
+@media print { .no-print { display: none !important; } .page { padding: 0; } .slips { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 620px) { .work-row { grid-template-columns: minmax(0, 1fr) auto; } .work-row > input:nth-of-type(2) { grid-column: 1 / -1; grid-row: 2; } }
 
 /* Staff frame */

@@ -116,7 +116,9 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
           days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', signedAt: so?.signedAt ?? null });
         } else {
           (past[h.dueOn] ??= []).push(status);
-          if (status === 'not_done' || status === 'unsigned') pending.push(item);
+          // Work missed while ill or absent reaches the parent by itself, so the child can catch up.
+          const away = so?.teacherMark === 'absent' || (!so?.teacherMark && so?.reason === 'ill');
+          if (status === 'not_done' || status === 'unsigned' || away) pending.push({ ...item, away });
         }
       }
       return {
@@ -125,10 +127,19 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
         past: Object.entries(past).slice(-PAST_DAYS).map(([dueOn, statuses]) => ({ dueOn, status: dayStatus(statuses) })),
         // A message about one child goes to that child's parents only.
         notices: notices.filter((n) => n.classroom.equals(child.classroom._id) && (!n.student || n.student.equals(child._id)))
-          .map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, private: Boolean(n.student) })),
+          .map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, private: Boolean(n.student), seen: (n.seenBy ?? []).some((p) => p.equals(req.parent._id)) })),
       };
     }),
   });
+});
+
+/** The parent opened the messages of this child. The teacher sees how many families have read them. */
+parents.post('/parent/children/:id/seen', need('parent'), async (req, res) => {
+  const studentId = id(req.params.id, 'student');
+  if (!req.parent.students.some((s) => s.equals(studentId))) throw notFound('Student not found');
+  const { classroom } = await Student.findById(studentId);
+  await Notice.updateMany({ classroom, student: { $in: [null, studentId] } }, { $addToSet: { seenBy: req.parent._id } });
+  res.json({ ok: true });
 });
 
 parents.get('/parent/children/:id/progress', need('parent'), async (req, res) => {
@@ -153,7 +164,7 @@ parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
     const a = given.get(h.id);
     if (!ANSWERS.includes(a?.answer)) throw bad('Answer every subject before signing', 'incomplete');
     if (a.answer === 'not_done' && !REASONS.includes(a.reason)) throw bad('Choose a reason', 'incomplete');
-    return { homeworkId: h.id, answer: a.answer, reason: a.answer === 'not_done' ? a.reason : null,
+    return { homeworkId: h.id, version: h.updatedAt.getTime(), answer: a.answer, reason: a.answer === 'not_done' ? a.reason : null,
       stuck: a.answer === 'not_done' && a.reason === 'not_understood' ? str(a.stuck, 'Question', { optional: true, max: 80 }) : '' };
   });
   res.json(await authenticationOptions('signoff', {
@@ -164,6 +175,9 @@ parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
 parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
   const { payload, credentialId } = await verifyAuthentication('signoff', req.body, req.parent._id);
   if (!isOpen(payload.dueOn)) throw new HttpError(409, 'closed', 'Sign-off for this day has closed');
+  // The sign belongs to the text the parent saw. If the teacher changed it meanwhile, they look again.
+  const current = new Map((await Homework.find({ _id: { $in: payload.answers.map((a) => a.homeworkId) } }).select('updatedAt').lean()).map((h) => [String(h._id), h.updatedAt.getTime()]));
+  if (payload.answers.some((a) => current.get(a.homeworkId) !== a.version)) throw new HttpError(409, 'changed', 'The teacher changed the homework. Please look again and sign.');
   const signedAt = new Date();
   await SignOff.bulkWrite(payload.answers.map(({ homeworkId, answer, reason, stuck }) => ({
     updateOne: {

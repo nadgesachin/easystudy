@@ -110,13 +110,29 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
         {room.manages && <div className="box">
           <h2>Who needs help</h2>
           {room.alerts.length ? (
-            <ul className="people-links">{room.alerts.map((a) => <li key={a.student.id}><Link to={`/class/${room.id}/child/${a.student.id}`}><b>{a.student.name}</b><span>{a.missed} days missed this week</span><Icon name="next" /></Link></li>)}</ul>
-          ) : <p>No child has missed 3 or more days in the last week.</p>}
+            <ul className="people-links">{room.alerts.map((a) => <li key={a.student.id}><Link to={`/class/${room.id}/child/${a.student.id}`}><b>{a.student.name}</b><span>{a.missed} days not done this week</span><Icon name="next" /></Link></li>)}</ul>
+          ) : <p>No child has 3 or more days not done in the last week.</p>}
+          <Silent room={room} />
           <small>Only you see this list. It never appears on the class panel.</small>
         </div>}
       </aside>
       {adding && <GiveHomework room={room} onClose={() => setAdding(false)} subjects={room.subjects.length ? room.subjects : recent} onSaved={() => Promise.all([reload(), reloadRoom()])} />}
     </div>
+  );
+}
+
+/** No sign for days is a question to the family, not a mark against the child. So it is kept apart. */
+function Silent({ room }) {
+  const phones = room.silent.filter((a) => a.phone);
+  const others = room.silent.length - phones.length;
+  if (!room.registered || !room.silent.length) return null;
+  return (
+    <>
+      <h3>No sign from home</h3>
+      {phones.length > 0 && <><p>These families have a phone here but did not sign for 3 or more days. A short call often helps.</p>
+        <ul className="people-links">{phones.slice(0, 6).map((a) => <li key={a.student.id}><Link to={`/class/${room.id}/child/${a.student.id}`}><b>{a.student.name}</b><span>{a.unsigned} days without a sign</span><Icon name="next" /></Link></li>)}</ul></>}
+      {others > 0 && <p>{others} {others === 1 ? 'child has' : 'children have'} no phone here and no diary sign for 3 or more days. In the daily check you can tick several diaries at once.</p>}
+    </>
   );
 }
 
@@ -146,7 +162,7 @@ function SettingsTab({ room, reload }) {
     setSaved(false);
     run(async () => {
       await api.put(`/classes/${room.id}/settings`, {
-        target: Number(form.get('target')), reward: form.get('reward'), activities: activities.split('\n').map((a) => a.trim()).filter(Boolean),
+        target: Number(form.get('target')), reward: form.get('reward'), activities: activities.split('\n').map((a) => a.trim()).filter(Boolean), panelNames: form.get('panelNames') === 'on',
       });
       await reload();
       setSaved(true);
@@ -159,6 +175,7 @@ function SettingsTab({ room, reload }) {
       <Field label="Fun activities, one per line" hint="The panel and the bot only pick from this list. Keep them kind: something a child can enjoy doing.">
         <textarea rows="7" value={activities} onChange={(e) => setActivities(e.target.value)} />
       </Field>
+      <label className="check"><input type="checkbox" name="panelNames" defaultChecked={room.panelNames} /><span>Show names of children who have not finished on the classroom screen<small>Off: the screen and the bot say only how many. You see the names in the daily check.</small></span></label>
       <ErrorNote>{error?.message}</ErrorNote>
       <div className="row"><button className="btn primary" disabled={busy}>Save</button>{saved && <span role="status">Saved</span>}</div>
     </form>

@@ -47,7 +47,13 @@ export function Deck({ child, day, reload }) {
     const { challengeId, options } = await api.post('/parent/signoff/options', {
       studentId: child.id, dueOn: day.dueOn, answers: items.map((i) => ({ homeworkId: i.id, ...answers[i.id] })),
     });
-    await api.post('/parent/signoff/verify', { challengeId, response: await startAuthentication({ optionsJSON: options }) });
+    try {
+      await api.post('/parent/signoff/verify', { challengeId, response: await startAuthentication({ optionsJSON: options }) });
+    } catch (e) {
+      // The teacher corrected the homework in this minute: show the new text at once.
+      if (e.code === 'changed') await reload();
+      throw e;
+    }
     setFresh(true);
     await reload();
   });
@@ -99,7 +105,7 @@ export function Deck({ child, day, reload }) {
 
 function Card({ item, answer, set, next, back }) {
   const { t } = useLang();
-  const readOut = () => say(`${item.subject}. ${item.title}. ${item.details}`, { rate: 0.9 });
+  const readOut = () => say([item.subject, item.title, item.details, item.ask && `${t('बच्चे से पूछें', 'Ask your child')}. ${item.ask}`].filter(Boolean).join('. '), { rate: 0.9 });
   return (
     <article className={`deck-card ${subjectLook(item.subject).tone} ${back ? 'from-left' : 'from-right'}`}>
       <header>
@@ -111,6 +117,7 @@ function Card({ item, answer, set, next, back }) {
       {item.details && <p className="details">{item.details}</p>}
       {item.file && <a className="btn outline" href={`/api/files/${item.file}`} target="_blank" rel="noreferrer">{t('फ़ोटो या PDF देखें', 'Open photo or PDF')}</a>}
       {item.ask && <p className="ask-child"><b>{t('बच्चे से पूछें', 'Ask your child')}</b>{item.ask}</p>}
+      <p className="no-check">{t('सवाल सही हैं या गलत, यह टीचर देखेंगे। आप बस बताइए कि काम हुआ या नहीं।', 'The teacher checks the answers. You only say whether it was done.')}</p>
       <div className="answer-row" role="group" aria-label={t('होमवर्क हुआ?', 'Is it done?')}>
         {ANSWERS.map(([value, hi, en, icon]) => (
           <button type="button" key={value} className={value} aria-pressed={answer.answer === value} onClick={() => set({ answer: value, reason: value === 'not_done' ? answer.reason ?? null : null, stuck: value === 'not_done' ? answer.stuck : '' }, value !== 'not_done')}><Icon name={icon} />{t(hi, en)}</button>

@@ -64,14 +64,20 @@ async function panelData(room, day) {
   const [lucky, goal, doubts] = await Promise.all([LuckyCheck.findOne({ classroom: room._id, day }).lean(), weekGoal(room, day), doubtsOf(room._id, day, day)]);
   const results = new Map((lucky?.picks ?? []).map((p) => [String(p.student), p.result ?? null]));
   // Only name, roll number and status go to the screen the whole class can see.
-  const rows = students.map((s) => ({ ...person(s), status: dayStatus(homework.map((h) => status(h, s))) }));
+  const all = students.map((s) => ({ ...person(s), status: dayStatus(homework.map((h) => status(h, s))) }));
+  const counts = { done: 0, not_done: 0, unsigned: 0, excused: 0 };
+  for (const s of all) counts[s.status] += 1;
+  // Unless the class teacher turned the names on, a child who has not finished is only a number here.
+  const names = Boolean(room.panelNames);
+  const rows = names ? all : all.filter((s) => s.status === 'done');
+  const picked = (s) => (names ? { ...s, result: results.get(String(s.id)) } : { id: s.id, name: s.name, rollNo: s.rollNo, result: s.status === 'done' ? results.get(String(s.id)) : null });
   return {
     day, open: isOpen(day), className: className(room), school: room.school.name, goal, activities: room.activities,
     homework: homework.map((h) => ({ id: h._id, subject: h.subject, title: h.title })),
     // How many are stuck and on which question number. Never who, and never the parent's own words.
     doubts: doubts.filter((d) => !d.explained).map((d) => ({ id: d.id, subject: d.subject, title: d.title, count: d.count, questions: d.questions })),
-    students: rows,
-    lucky: lucky ? rows.filter((r) => results.has(String(r.id))).map((r) => ({ ...r, result: results.get(String(r.id)) })) : null,
+    names, counts, students: rows,
+    lucky: lucky ? all.filter((s) => results.has(String(s.id))).map(picked) : null,
   };
 }
 

@@ -56,7 +56,7 @@ export function StudentsTab({ id }) {
       </table></div>
 
       {importing && <ImportList classId={id} onClose={() => setImporting(false)} onSaved={reload} />}
-      {editing && <EditStudent student={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+      {editing && <EditStudent classId={id} student={editing} onClose={() => setEditing(null)} onSaved={reload} />}
       {adding && <AddPerson classId={id} student={adding === 'student' ? null : adding} nextRoll={Math.max(0, ...data.map((s) => s.rollNo)) + 1} onClose={() => setAdding(null)} onSaved={reload} />}
       {qr && (
         <Dialog title={`QR code for ${qr.parent.name}`} onClose={() => { setQr(null); reload(); }}>
@@ -93,7 +93,7 @@ function Plans({ id }) {
           const days = Math.floor((Date.now() - new Date(last.at)) / DAY);
           return link(c.student, `${STEPS[last.kind]}, ${days ? `${days} ${days === 1 ? 'day' : 'days'} ago` : 'today'}`, days >= 7 && <span className="tag unsigned">Next step?</span>);
         })}
-        {data.suggested.map((a) => link(a.student, `${a.missed} days missed this week`, <span className="tag">No plan yet</span>))}
+        {data.suggested.map((a) => link(a.student, `${a.missed} days not done this week`, <span className="tag">No plan yet</span>))}
       </ul>
       {data.closed.filter((c) => c.outcome === 'better').length > 0 && <p className="success">{data.closed.filter((c) => c.outcome === 'better').length} better in the last 30 days.</p>}
     </section>
@@ -136,7 +136,7 @@ function ImportList({ classId, onClose, onSaved }) {
   );
 }
 
-function EditStudent({ student, onClose, onSaved }) {
+function EditStudent({ classId, student, onClose, onSaved }) {
   const { busy, error, run } = useAction();
   const [sure, setSure] = useState(false);
   const [parents, setParents] = useState(student.parents);
@@ -167,6 +167,7 @@ function EditStudent({ student, onClose, onSaved }) {
             <ErrorNote>{error?.code === 'duplicate' ? 'This roll number is already used' : error?.message}</ErrorNote>
             <button className="btn primary" disabled={busy}>Save</button>
           </form>
+          <MoveStudent classId={classId} student={student} onDone={async () => { await onSaved(); onClose(); }} />
           {parents.length > 0 && <ul className="plain">{parents.map((p) => (
             <li key={p.id}><span>{p.name} <small>{RELATIONS[p.relation]}</small></span><button type="button" className="btn quiet" disabled={busy} onClick={() => removeParent(p)} aria-label={`Remove parent ${p.name}`}>Remove parent</button></li>
           ))}</ul>}
@@ -174,6 +175,32 @@ function EditStudent({ student, onClose, onSaved }) {
         </>
       )}
     </Dialog>
+  );
+}
+
+/** Shown to people who look after more than one class of the school, such as its admin teacher. */
+function MoveStudent({ classId, student, onDone }) {
+  const { data } = useLoad('/classes');
+  const { busy, error, run } = useAction();
+  const here = data?.find((c) => c.id === classId);
+  const others = data?.filter((c) => c.manages && c.id !== classId && c.schoolId === here?.schoolId) ?? [];
+  if (!others.length) return null;
+  const submit = (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    run(async () => { await api.put(`/students/${student.id}/class`, values); await onDone(); });
+  };
+  return (
+    <details>
+      <summary>Move to another class</summary>
+      <form onSubmit={submit}>
+        <p>The parents and their phones come along. Homework of the old class is no longer shown.</p>
+        <Field label="New class"><select name="classId">{others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Roll number there"><input name="rollNo" type="number" min="1" max="999" required defaultValue={student.rollNo} /></Field>
+        <ErrorNote>{error?.code === 'duplicate' ? 'This roll number is already used in that class' : error?.message}</ErrorNote>
+        <button className="btn outline" disabled={busy}>Move</button>
+      </form>
+    </details>
   );
 }
 

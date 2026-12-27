@@ -65,6 +65,8 @@ const classRoom = new Schema({
     reward: text(120, { default: DEFAULT_REWARD }),
   },
   activities: { type: [text(120)], default: () => [...DEFAULT_ACTIVITIES] },
+  // Off: the classroom screen says how many children have not finished, never who. The teacher sees the names on the phone.
+  panelNames: { type: Boolean, default: false },
 }, { timestamps: true });
 classRoom.index({ school: 1, grade: 1, section: 1 }, { unique: true });
 export const ClassRoom = model('ClassRoom', classRoom);
@@ -134,6 +136,7 @@ const notice = new Schema({
   student: ref('Student'),
   text: text(500, { required: true }),
   by: text(80),
+  seenBy: [ref('Parent')],
 }, { timestamps: true });
 notice.index({ classroom: 1, createdAt: -1 });
 export const Notice = model('Notice', notice);

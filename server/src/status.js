@@ -7,6 +7,8 @@ export function statusOf(signOff) {
   if (['excused', 'absent'].includes(signOff?.teacherMark)) return 'excused';
   if (signOff?.teacherMark) return signOff.teacherMark === 'verified' ? 'done' : 'not_done';
   if (!signOff?.answer) return 'unsigned';
+  // The same goes for a child the parent says was ill. The teacher sees the reason and can still mark it.
+  if (signOff.answer === 'not_done' && signOff.reason === 'ill') return 'excused';
   return signOff.answer === 'not_done' ? 'not_done' : 'done';
 }
 
@@ -37,6 +39,7 @@ export const lastDueDay = async (classId, upTo = today()) =>
 export async function weekGoal(room, day) {
   const { students, homework, status } = await classRecord(room._id, weekStart(day), day);
   let done = 0;
+  let known = 0;
   let total = 0;
   for (const h of homework) {
     if (isOpen(h.dueOn)) continue;
@@ -44,27 +47,33 @@ export async function weekGoal(room, day) {
       const st = status(h, s);
       if (st === 'excused') continue;
       total += 1;
+      // A missing sign says nothing about the work, so it never pulls the class down.
+      if (st === 'unsigned') continue;
+      known += 1;
       if (st === 'done') done += 1;
     }
   }
-  const percent = total ? Math.round((done / total) * 100) : 0;
-  return { target: room.goal.target, reward: room.goal.reward, percent, reached: total > 0 && percent >= room.goal.target };
+  const percent = known ? Math.round((done / known) * 100) : 0;
+  // A few signs are not the whole class: the reward waits until at least half of the results are in.
+  const waiting = known * 2 < total;
+  return { target: room.goal.target, reward: room.goal.reward, percent, waiting, reached: known > 0 && !waiting && percent >= room.goal.target };
 }
 
-/** For the teacher only: children who missed three or more days in the last seven. */
+const MANY_DAYS = 3;
+
+/** For the teacher only: children with three or more days not done in the last seven, and, apart from them, homes that did not sign. */
 export async function missedAlerts(classId) {
   const now = today();
   const { students, homework, status } = await classRecord(classId, addDays(now, -6), now);
   const closed = homework.filter((h) => !isOpen(h.dueOn));
   const days = [...new Set(closed.map((h) => h.dueOn))];
-  return students
-    .map((s) => ({
-      student: { id: s._id, name: s.name, rollNo: s.rollNo },
-      missed: days.filter((d) =>
-        ['not_done', 'unsigned'].includes(dayStatus(closed.filter((h) => h.dueOn === d).map((h) => status(h, s))))).length,
-    }))
-    .filter((a) => a.missed >= 3)
-    .sort((a, b) => b.missed - a.missed);
+  const rows = students.map((s) => {
+    const own = days.map((d) => dayStatus(closed.filter((h) => h.dueOn === d).map((h) => status(h, s))));
+    const count = (wanted) => own.filter((x) => x === wanted).length;
+    return { student: { id: s._id, name: s.name, rollNo: s.rollNo }, missed: count('not_done'), unsigned: count('unsigned') };
+  });
+  const most = (key) => rows.filter((r) => r[key] >= MANY_DAYS).sort((a, b) => b[key] - a[key]).map((r) => ({ student: r.student, [key]: r[key] }));
+  return { missed: most('missed'), unsigned: most('unsigned') };
 }
 
 export const className = (room) => `${room.grade}-${room.section}`;

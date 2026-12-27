@@ -1,6 +1,6 @@
 # easyStudy: homework sign-off portal
 
-Teacher gives homework, the parent signs it at home with face or fingerprint, and the class panel shows who finished it the next day.
+Teacher gives homework, the parent signs it at home with face or fingerprint, and the class panel shows the next day how many finished it, with a kite for each child who did.
 
 ## Try it
 
@@ -38,16 +38,20 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 4. At a parents' meeting, press **Print QR slips** and hand each parent their own slip, or show the QR codes one after another on the phone.
 5. On the smart panel open the portal, tap **This is a classroom screen**, and type the code it shows under **Settings** in the class on the teacher's phone. It then opens that class every day without a password and reaches nothing else.
 
-Every day the teacher gives the homework of all subjects in one form, and goes through **Daily check** in the morning. A child whose parent did not sign is shown as "Sign missing", never as "not done". Subject teachers give and check only their own homework; children, parents and settings belong to the class teacher.
+Every day the teacher gives the homework of all subjects in one form, and goes through **Daily check** in the morning. A child whose parent did not sign is shown as "Sign missing", never as "not done", and does not lower the class goal. **Signed in diary: several at once** takes in the paper diaries of children whose parents have no phone here.
 
-A child who leaves is removed with **Edit**, which also deletes their records.
+The classroom screen and the bot name only children who finished. For the rest they give a number; the names are in the daily check on the teacher's phone. A class teacher who wants the names on the screen turns them on under **Settings**.
+
+A mistake in the homework can be corrected while parents can still sign. Signs on the old text go, and those parents are asked to sign again. Subject teachers give and check only their own homework; children, parents and settings belong to the class teacher.
+
+A child who leaves is removed with **Edit**, which also deletes their records. The school's admin teacher can move a child to another class of the school there, with parents and phones.
 
 ## Why homework was not done, and what happens then
 
 | Cause | What the portal does |
 | --- | --- |
 | Not understood | The parent picks "Did not understand" and can write which question. The teacher sees it under **Stuck questions**; the class screen shows only subject and question number. **I explained it again** tells those parents. |
-| Absent | The teacher taps **Absent** in the daily check. It never counts as "not done". |
+| Absent | The teacher taps **Absent** in the daily check. It never counts as "not done", and neither does a parent's "Was ill". The missed work appears on the parent's **Progress** page. |
 | Too much at once | Each homework can carry its minutes. The class total is compared with the School Bag Policy 2020. |
 | Someone else did it | The teacher's check and the lucky check have the last word. |
 | It keeps happening | The class teacher opens a support plan on the child's page: talked, called, met, plan. Its notes are for the class teacher only; the admin sees only how many plans are open. |
@@ -80,7 +84,7 @@ Parents turn it on from their homework page. At `REMINDER_TIME` (7:30 PM India t
 
 ## The panel bot
 
-Copy Bhai reads the lists, praises, gives an activity from the teacher's list, runs the lucky check and tells jokes. The teacher can tap, type or speak: "kisne homework nahi kiya", "roll number 5 ko activity do", "lucky check", "chup".
+Copy Bhai reads who finished, praises, gives an activity from the teacher's list, runs the lucky check and tells jokes. The teacher can tap, type or speak: "kisne homework kiya", "ek activity do", "lucky check", "chup".
 
 - Commands are in `client/src/bot/commands.js`, what it says is in `lines.js`, voice is in `speech.js`.
 - The screen is in English. The bot speaks Hindi or English, chosen with **Bot voice** on the panel. It uses the voices installed there; without one for that language it only writes.

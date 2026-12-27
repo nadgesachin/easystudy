@@ -51,7 +51,7 @@ async function changeableHomework(req, homeworkId) {
 classes.get('/classes', async (req, res) => {
   const rooms = await ClassRoom.find(classFilter(req.user)).sort('grade section').populate('school', 'name');
   res.json(rooms.map((r) => ({
-    id: r.id, name: className(r), school: r.school.name,
+    id: r.id, name: className(r), school: r.school.name, schoolId: r.school.id, manages: managesClass(req.user, r),
     subjects: managesClass(req.user, r) ? [] : r.subjects.filter((s) => req.user._id.equals(s.teacher)).map((s) => s.name),
   })));
 });
@@ -64,7 +64,7 @@ classes.get('/classes/:id', async (req, res) => {
   const nextDue = nextSchoolDay(now, holidays.map((h) => h.day));
   const students = (await Student.find({ classroom: room._id }).select('_id').lean()).map((s) => s._id);
   const [goal, alerts, checkDay, given, phones, load] = await Promise.all([
-    weekGoal(room, now), manages ? missedAlerts(room._id) : [], lastDueDay(room._id),
+    weekGoal(room, now), manages ? missedAlerts(room._id) : { missed: [], unsigned: [] }, lastDueDay(room._id),
     Homework.countDocuments({ classroom: room._id, dueOn: nextDue }),
     Parent.distinct('students', { students: { $in: students }, 'passkeys.0': { $exists: true } }), weekLoad(room, nextDue),
   ]);
@@ -72,7 +72,8 @@ classes.get('/classes/:id', async (req, res) => {
   res.json({
     id: room.id, name: className(room), school: room.school.name, manages, subjects: [...new Set(mine)],
     today: now, nextDue, holidays, cutoff: config.cutoff,
-    goal, activities: room.activities, alerts, load,
+    goal, activities: room.activities, panelNames: Boolean(room.panelNames), load,
+    alerts: alerts.missed, silent: alerts.unsigned.map((a) => ({ ...a, phone: phones.some((p) => p.equals(a.student.id)) })),
     students: students.length, registered: students.filter((s) => phones.some((p) => p.equals(s))).length,
     panels: room.panels.length, given, toCheck: checkDay ? await leftToCheck(room, checkDay, req.user) : null,
   });
@@ -87,6 +88,7 @@ classes.put('/classes/:id/settings', async (req, res) => {
   if (!activities.length) throw bad('Keep at least one activity');
   room.goal = { target, reward: str(req.body.reward, 'Reward', { max: 120 }) };
   room.activities = activities;
+  if (req.body.panelNames !== undefined) room.panelNames = req.body.panelNames === true;
   await room.save();
   res.json({ ok: true });
 });
@@ -177,6 +179,21 @@ classes.put('/students/:id', async (req, res) => {
   const student = await ownStudent(req, req.params.id);
   student.set({ name: str(req.body.name, 'Name', { max: 80 }), rollNo: Number(req.body.rollNo) });
   await student.save();
+  res.json({ ok: true });
+});
+
+/** To another class of the same school. The parents and their phones come along. */
+classes.put('/students/:id/class', async (req, res) => {
+  const student = await ownStudent(req, req.params.id);
+  const from = await ClassRoom.findById(student.classroom);
+  const to = await managedClass(req, id(req.body.classId, 'class'));
+  if (!from.school.equals(to.school._id)) throw bad('Choose a class of the same school');
+  if (from._id.equals(to._id)) throw bad('The child is already in this class');
+  student.set({ classroom: to._id, rollNo: Number(req.body.rollNo) });
+  await student.save();
+  await SupportCase.updateMany({ student: student._id, outcome: null }, { $set: { classroom: to._id } });
+  await LuckyCheck.updateMany({ classroom: from._id }, { $pull: { picks: { student: student._id } } });
+  await noteChange(req, to.school, `Moved a child from ${className(from)} to ${className(to)}, roll number ${student.rollNo}`);
   res.json({ ok: true });
 });
 
@@ -323,11 +340,23 @@ classes.get('/homework/:id', async (req, res) => {
   });
 });
 
+/**
+ * A signature belongs to the exact text the parent saw. So signed homework changes only while parents can still sign,
+ * only when the teacher asks for it (again), and then the old signs go and those parents are told.
+ */
+async function dropSigns(homework, again) {
+  if (!await SignOff.exists({ homework: homework._id })) return;
+  if (!again) throw bad('Parents have already signed this homework', 'already_signed');
+  if (!isOpen(homework.dueOn)) throw bad('Sign-off has closed, so this homework can no longer be changed', 'closed');
+  if (await SignOff.exists({ homework: homework._id, teacherMark: { $in: MARKS } })) throw bad('You have already checked this homework, so it can no longer be changed', 'checked');
+  const signed = (await SignOff.find({ homework: homework._id, via: 'passkey' }).select('student').lean()).map((s) => s.student);
+  await SignOff.deleteMany({ homework: homework._id });
+  tellParents(signed, 'changed').catch((err) => console.error('Message round failed:', err.name));
+}
+
 classes.delete('/homework/:id', async (req, res) => {
   const homework = await changeableHomework(req, req.params.id);
-  if (await SignOff.exists({ homework: homework._id })) {
-    throw bad('Parents have already signed this homework, so it cannot be deleted', 'already_signed');
-  }
+  await dropSigns(homework, req.query.again === '1');
   await Homework.deleteOne({ _id: homework._id });
   if (homework.file) await HomeworkFile.deleteOne({ _id: homework.file });
   res.json({ ok: true });
@@ -361,16 +390,15 @@ classes.put('/homework/:id/marks/:studentId', async (req, res) => {
   res.json({ status: statusOf(await SignOff.findOne({ homework: homework._id, student: student._id }).lean()) });
 });
 
-/** Before anyone has signed, a mistake can be corrected. After that, the signature belongs to this exact text. */
 classes.put('/homework/:id', async (req, res) => {
   const homework = await changeableHomework(req, req.params.id);
-  if (await SignOff.exists({ homework: homework._id })) throw bad('Parents have already signed this homework, so it cannot be changed', 'already_signed');
   const { dueOn } = req.body;
   if (!isDay(dueOn) || !isOpen(dueOn)) throw bad('Due date must be a coming day');
   homework.set({
     subject: str(req.body.subject, 'Subject', { max: 40 }), title: str(req.body.title, 'Homework', { max: 140 }),
     details: str(req.body.details, 'Details', { optional: true, max: 2000 }), dueOn, ...extras(req.body),
   });
+  await dropSigns(homework, req.body.again === true);
   await homework.save();
   res.json({ ok: true });
 });
@@ -423,6 +451,23 @@ classes.put('/classes/:id/check', async (req, res) => {
   res.json({ marked: modifiedCount });
 });
 
+/** The diaries of several children at once. Only subjects without any answer or mark are filled in. */
+classes.put('/classes/:id/diaries', async (req, res) => {
+  const room = await ownClass(req, req.params.id);
+  const { day, studentIds } = req.body;
+  if (!isDay(day)) throw bad('Day is not valid');
+  if (!Array.isArray(studentIds) || !studentIds.length || studentIds.length > MAX_ROWS) throw bad('Choose the children');
+  const wanted = new Set(studentIds.map((s) => id(s, 'student')));
+  const { students, homework, status } = await classRecord(room._id, day, day);
+  const now = new Date();
+  const open = students.filter((s) => wanted.has(String(s._id)))
+    .flatMap((s) => homework.filter((h) => mayChange(req.user, room, h) && status(h, s) === 'unsigned').map((h) => ({ homework: h._id, student: s._id })));
+  if (open.length) {
+    await SignOff.bulkWrite(open.map((filter) => ({ updateOne: { filter, update: { $set: { answer: 'self', via: 'diary', signedAt: now, markedAt: now } }, upsert: true } })));
+  }
+  res.json({ marked: open.length });
+});
+
 /** One tap for a child's whole day. Subjects of other teachers stay as they are. */
 classes.put('/classes/:id/check/:studentId', async (req, res) => {
   const room = await ownClass(req, req.params.id);
@@ -442,14 +487,21 @@ const NOTICE_DAYS = 30;
 
 classes.get('/classes/:id/notices', async (req, res) => {
   const room = await ownClass(req, req.params.id);
-  const [notices, students] = await Promise.all([
+  const [notices, students, parents] = await Promise.all([
     Notice.find({ classroom: room._id, createdAt: { $gt: new Date(Date.now() - NOTICE_DAYS * 86400000) } }).sort('-createdAt').limit(50).lean(),
     Student.find({ classroom: room._id }).sort('rollNo').lean(),
+    Parent.find({ 'passkeys.0': { $exists: true }, students: { $in: await Student.distinct('_id', { classroom: room._id }) } }).select('students').lean(),
   ]);
+  /** Children whose family can read it here, and those whose family opened it. */
+  const reach = (n) => {
+    const to = students.filter((s) => !n.student || n.student.equals(s._id));
+    const families = (list) => to.filter((s) => list.some((p) => p.students.some((x) => x.equals(s._id)))).length;
+    return { seen: families(parents.filter((p) => (n.seenBy ?? []).some((x) => x.equals(p._id)))), phones: families(parents) };
+  };
   const byId = new Map(students.map((s) => [String(s._id), s.name]));
   res.json({
     students: students.map(person),
-    notices: notices.map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, student: n.student ? byId.get(String(n.student)) ?? null : null })),
+    notices: notices.map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, student: n.student ? byId.get(String(n.student)) ?? null : null, ...reach(n) })),
   });
 });
 

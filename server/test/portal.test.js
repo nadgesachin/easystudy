@@ -19,6 +19,8 @@ before(async () => {
   app = await startApp();
   [teacher, other, admin] = await Promise.all(['teacher', 'teacher2', 'admin'].map((n) => app.signIn(`${n}@demo.test`)));
   [roomA, roomB] = await Promise.all([ClassRoom.findOne({ grade: '5' }), ClassRoom.findOne({ grade: '4' })]);
+  // Most checks here read one child's status off the panel, so the names are on. The usual setting has its own test.
+  await ClassRoom.updateOne({ _id: roomA._id }, { panelNames: true });
 });
 after(() => app.stop());
 
@@ -207,6 +209,30 @@ test('lucky check picks three finished children once, and a failed check counts 
   assert.equal(await panelStatus(pick.rollNo, day), 'done');
   const outsider = await Student.findOne({ classroom: roomA._id, _id: { $nin: first.body.map((s) => s.id) } });
   await teacher.put(`${url}/${outsider.id}`).send({ day, result: 'failed' }).expect(404);
+});
+
+test('the panel says how many have not finished, and who only if the class teacher wants it', async () => {
+  const url = `/api/classes/${roomA.id}`;
+  const day = '2026-12-23';
+  const kid = await Student.findOne({ classroom: roomA._id, rollNo: 11 });
+  await teacher.put(`${url}/check/${kid.id}`).send({ day, mark: 'not_done' }).expect(200);
+  const settings = (await teacher.get(url).expect(200)).body;
+  const save = (panelNames) => teacher.put(`${url}/settings`).send({ target: settings.goal.target, reward: settings.goal.reward, activities: settings.activities, panelNames }).expect(200);
+  const panel = async () => (await teacher.get(`${url}/panel?day=${day}`).expect(200)).body;
+  await save(false);
+  const hidden = await panel();
+  assert.ok(hidden.counts.not_done > 0);
+  assert.equal(hidden.students.length, hidden.counts.done);
+  assert.ok(hidden.students.every((s) => s.status === 'done'));
+  assert.ok(!JSON.stringify(hidden).includes(kid.name));
+  // A lucky check that failed is not shown to the class either.
+  const [pick] = (await teacher.post(`${url}/lucky`).send({ day }).expect(200)).body;
+  const after = (await teacher.put(`${url}/lucky/${pick.id}`).send({ day, result: 'failed' }).expect(200)).body;
+  assert.deepEqual(after.lucky.find((s) => s.id === pick.id), { id: pick.id, name: pick.name, rollNo: pick.rollNo, result: null });
+  await teacher.put(`${url}/lucky/${pick.id}`).send({ day, result: 'passed' }).expect(200);
+  await save(true);
+  assert.equal((await panel()).students.find((s) => s.id === kid.id).status, 'not_done');
+  await teacher.put(`${url}/check/${kid.id}`).send({ day, mark: null }).expect(200);
 });
 
 test('the panel never carries reasons or parent details', async () => {

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { timeText } from '../lang.jsx';
-import { ErrorNote, RELATIONS, useAction } from '../ui.jsx';
+import { ErrorNote, RELATIONS, StaffPage, useAction } from '../ui.jsx';
 
 /** Paper slips for a parents' meeting, so a whole class can register at the same time. */
 export function Slips() {
@@ -10,9 +10,8 @@ export function Slips() {
   const [data, setData] = useState(null);
   const { busy, error, run } = useAction();
   return (
-    <main className="page slips-page">
-      <div className="no-print">
-        <h1>QR slips for a parents’ meeting</h1>
+    <StaffPage title="QR slips for a parents’ meeting" back={`/class/${id}?tab=students`}>
+      <div className="no-print card stack">
         <p>One slip for each parent of a child who has no registered parent yet. Each works once, for 7 days.</p>
         <p className="hint">Give each slip into the parent’s own hand. Do not send it home with the child: whoever scans it can sign.</p>
         <ErrorNote>{error?.message}</ErrorNote>
@@ -22,7 +21,6 @@ export function Slips() {
           {data?.slips.length > 0
             ? <button type="button" className="btn primary" onClick={() => window.print()}>Print {data.slips.length} slips</button>
             : <button type="button" className="btn primary" disabled={busy} onClick={() => run(async () => setData(await api.post(`/classes/${id}/invites`)))}>{busy ? 'Making slips…' : 'Make slips'}</button>}
-          <Link className="btn outline" to={`/class/${id}?tab=students`}>Back to the class</Link>
         </div>
         <small>Making new slips cancels QR codes shown or printed before.</small>
       </div>
@@ -38,6 +36,6 @@ export function Slips() {
           </article>
         ))}</div>
       )}
-    </main>
+    </StaffPage>
   );
 }

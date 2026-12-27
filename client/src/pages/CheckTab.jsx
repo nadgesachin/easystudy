@@ -12,6 +12,7 @@ export function CheckTab({ id, onChange }) {
   const [day, setDay] = useState(null);
   const [all, setAll] = useState(false);
   const [one, setOne] = useState(null);
+  const [touched, setTouched] = useState(new Set());
   const [told, setTold] = useState(0);
   const { data, error, reload } = useLoad(`/classes/${id}/check${day ? `?day=${day}` : ''}`);
   const action = useAction();
@@ -25,10 +26,11 @@ export function CheckTab({ id, onChange }) {
     return marks.size === 1 ? [...marks][0] : null;
   };
   // A row stays in place after a tap, so the next child does not jump under the finger.
-  const needsLook = (s) => s.status === 'unsigned' || s.status === 'not_done' || mineOf(s).some((i) => i.mark || i.via === 'diary');
+  const needsLook = (s) => s.status === 'unsigned' || s.status === 'not_done' || touched.has(s.id) || mineOf(s).some((i) => (i.mark && i.mark !== 'verified') || i.via === 'diary');
   const shown = all ? data.students : data.students.filter(needsLook);
   const save = (path, body) => action.run(async () => { await api.put(path, body); await reload(); onChange(); });
-  const markDay = (s, mark) => save(`/classes/${id}/check/${s.id}`, { day: data.day, mark });
+  const goTo = (to) => { setDay(to); setTold(0); setTouched(new Set()); };
+  const markDay = (s, mark) => { setTouched((now) => new Set(now).add(s.id)); return save(`/classes/${id}/check/${s.id}`, { day: data.day, mark }); };
   const count = (status) => data.students.filter((s) => s.status === status).length;
   const signedOnly = data.students.flatMap(mineOf).filter((i) => ['self', 'helped'].includes(i.answer) && !i.mark).length;
   const allFine = () => action.run(async () => { const { marked } = await api.put(`/classes/${id}/check`, { day: data.day }); setTold(marked); await reload(); onChange(); });
@@ -39,8 +41,8 @@ export function CheckTab({ id, onChange }) {
       <div className="row between">
         <h2>{dayName(data.day)}</h2>
         <div className="row">
-          <button type="button" className="btn outline small" disabled={!data.previousDay} onClick={() => setDay(data.previousDay)}>← Earlier</button>
-          <button type="button" className="btn outline small" disabled={!data.nextDay} onClick={() => setDay(data.nextDay)}>Later →</button>
+          <button type="button" className="btn outline small" disabled={!data.previousDay} onClick={() => goTo(data.previousDay)}>← Earlier</button>
+          <button type="button" className="btn outline small" disabled={!data.nextDay} onClick={() => goTo(data.nextDay)}>Later →</button>
         </div>
       </div>
       <p>{data.homework.map((h) => `${h.subject}: ${h.title}`).join('. ')}</p>
@@ -63,7 +65,7 @@ export function CheckTab({ id, onChange }) {
           </div>
           <div className="subjects">{s.items.map((i) => {
             const h = data.homework.find((x) => x.id === i.homeworkId);
-            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => setOne(s.id)}>{h.subject}{i.reason === 'not_understood' && `: stuck${i.stuck ? `, ${i.stuck}` : ''}`}</button>;
+            return <button type="button" key={h.id} className={`tag ${i.status}`} disabled={!h.canChange} onClick={() => { setTouched((now) => new Set(now).add(s.id)); setOne(s.id); }}>{h.subject}{i.reason === 'not_understood' && `: stuck${i.stuck ? `, ${i.stuck}` : ''}`}</button>;
           })}</div>
           {mine.length > 0 && <div className="marks">
             {DAY_MARKS.map(([value, name, icon]) => <button type="button" key={value} className={value} aria-pressed={markOf(s) === value} disabled={action.busy} onClick={() => markDay(s, markOf(s) === value ? null : value)}><Icon name={icon} />{name}</button>)}

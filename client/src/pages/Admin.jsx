@@ -4,6 +4,8 @@ import { api } from '../api.js';
 import { readTeachers } from '../classList.js';
 import { saveLogins } from '../loginSheet.js';
 import { dayName } from '../lang.jsx';
+import { SchoolReport } from './SchoolReport.jsx';
+import { SchoolToday } from './SchoolToday.jsx';
 import { Dialog, ErrorNote, Field, Loading, StaffPage, Stat, useAction, useLoad } from '../ui.jsx';
 
 const LOGIN = { none: 'Not made', unused: 'Not used yet', used: 'In use' };
@@ -67,7 +69,9 @@ export function SchoolList() {
   const active = data.filter((s) => s.week > 0);
   const started = data.filter((s) => s.classes > 0 && !s.week);
   const groups = { all: data, active, quiet: started, none: data.filter((s) => !s.classes) };
-  const shown = groups[show].filter((s) => `${s.name} ${s.code} ${s.block} ${s.district}`.toLowerCase().includes(words));
+  const shown = groups[show].filter((s) => `${s.name} ${s.code} ${s.block} ${s.district}`.toLowerCase().includes(words))
+    // Schools that use the portal come first; the rest keep their order.
+    .sort((a, b) => Number(b.week > 0) - Number(a.week > 0) || Number(b.classes > 0) - Number(a.classes > 0));
   const sum = (key) => data.reduce((n, s) => n + s[key], 0);
   return (
     <StaffPage
@@ -93,14 +97,14 @@ export function SchoolList() {
           ))}</div>
           <input className="search" type="search" aria-label="Search by name, code or block" placeholder="Search name, code or block" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <div className="scroll">
-          <table>
-            <thead><tr><th>School</th><th>Admin login</th><th className="num">Classes</th><th className="num">Students</th><th className="num">Registered</th><th>Last homework</th></tr></thead>
-            <tbody>{shown.map((s) => (
-              <tr key={s.id}><td><Link to={`/schools/${s.id}`}>{s.name}</Link><br /><small>{s.code}{s.block && `, ${s.block}`}</small></td><td>{LOGIN[s.login]}</td><td className="num">{s.classes}</td><td className="num">{s.students}</td><td className="num">{s.registered}</td><td>{ago(s.last)}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>
+        <div className="school-grid">{shown.map((s) => (
+          <Link key={s.id} to={`/schools/${s.id}`} className="school-card">
+            <h3>{s.name}</h3>
+            <p className="chips"><span>{s.code}</span>{s.block && <span>{s.block}</span>}</p>
+            {s.classes > 0 ? <p className="school-numbers"><span><b>{s.classes}</b> {s.classes === 1 ? 'class' : 'classes'}</span><span><b>{s.students}</b> students</span><span><b>{s.registered}</b> registered</span></p> : <p>No class yet</p>}
+            <p className={`school-foot${s.week ? ' live' : ''}`}><span>Last homework: {s.last ? ago(s.last) : 'never'}</span><span>Login: {LOGIN[s.login].toLowerCase()}</span></p>
+          </Link>
+        ))}</div>
         {!shown.length && <p>No school matches.</p>}
       </section>
       {dialog === 'logins' && <SchoolLogins schools={data} onChange={reload} onClose={() => setDialog(null)} />}
@@ -133,19 +137,21 @@ function AddForm({ title, fields, onSave, onClose, button = 'Save' }) {
   );
 }
 
-const TABS = [['classes', 'Classes', 'classes'], ['teachers', 'Teachers', 'students'], ['holidays', 'Holidays', 'calendar']];
+const TABS = [['today', 'Today', 'homework'], ['classes', 'Classes', 'classes'], ['teachers', 'Teachers', 'students'], ['holidays', 'Holidays', 'calendar'], ['report', 'Report', 'report']];
 
 export function SchoolPage() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const { data, error, reload } = useLoad(`/admin/schools/${id}`);
-  const tab = params.get('tab') ?? 'classes';
+  const tab = params.get('tab') ?? 'today';
   if (!data) return <Loading error={error} signIn="/admin" />;
   return (
     <StaffPage
       title={data.name} subtitle={`${data.code}${data.block ? `, ${data.block}` : ''}`} back={data.login && '/schools'}
       nav={TABS.map(([key, name, icon]) => ({ key, name, icon, active: tab === key, onOpen: () => setParams({ tab: key }, { replace: true }) }))}
     >
+      {tab === 'today' && <SchoolToday id={id} openClasses={() => setParams({ tab: 'classes' })} />}
+      {tab === 'report' && <SchoolReport id={id} today={data.today} />}
       {tab === 'classes' && <Classes school={data} reload={reload} openTeachers={() => setParams({ tab: 'teachers' })} />}
       {tab === 'teachers' && <Teachers school={data} reload={reload} />}
       {tab === 'holidays' && <Holidays key={data.holidays.length} school={data} reload={reload} />}

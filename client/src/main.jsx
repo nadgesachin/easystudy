@@ -10,6 +10,7 @@ import './css/fx.css';
 import './css/parent.css';
 import './css/staff.css';
 import './css/panel.css';
+import './css/admin.css';
 import { LangProvider } from './lang.jsx';
 import { Home, StaffHome } from './pages/Home.jsx';
 import { SchoolList, SchoolPage } from './pages/Admin.jsx';

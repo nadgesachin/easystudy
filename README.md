@@ -38,6 +38,20 @@ Every day the teacher gives the homework of all subjects in one form, and goes t
 
 A child who leaves is removed with **Edit**, which also deletes their records.
 
+## Why homework was not done, and what happens then
+
+| Cause | What the portal does |
+| --- | --- |
+| Not understood | The parent picks "Did not understand" and can write which question. The teacher sees it under **Stuck questions**; the class screen shows only subject and question number. **I explained it again** tells those parents. |
+| Absent | The teacher taps **Absent** in the daily check. It never counts as "not done". |
+| Too much at once | Each homework can carry its minutes. The class total is compared with the School Bag Policy 2020. |
+| Someone else did it | The teacher's check and the lucky check have the last word. |
+| It keeps happening | The class teacher opens a support plan on the child's page: talked, called, met, plan. Its notes are for the class teacher only; the admin sees only how many plans are open. |
+
+**The signed ones are fine** in the daily check marks every answer a parent signed as done. It never fills in a missing sign and never replaces a mark made by hand.
+
+The school's **Today** page lists what needs the admin. **Report** prints one month without any child's name and shows who changed logins, teachers and classes in the last year.
+
 ## School list
 
 `server/src/schools/source.js` is the only place that knows where schools come from. With `PORTAL_MONGODB_URI` set, it reads name, UDISE code, block and district from the DNH ICT portal's database and never writes there. Without it, the 48 school names in `dnh-list.json` (copied from that portal's code) are used. Refresh with **Update school list** on the admin page or `npm run sync-schools --prefix server`.

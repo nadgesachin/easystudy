@@ -67,12 +67,12 @@ export function Tree({ done, total, label }) {
   const order = SPOTS.slice(0, full);
   const complete = total > 0 && done >= total;
   return (
-    <svg className={`tree${complete ? ' full' : ''}`} viewBox="0 0 300 290" role="img" aria-label={label}>
+    <svg className={`tree${complete ? ' full' : ''}`} viewBox="26 12 248 276" role="img" aria-label={label}>
       <ellipse className="ground" cx="150" cy="276" rx="96" ry="11" />
       <path className="trunk" d="M138 276c6-40 4-70-2-98-10-10-26-16-38-34 18 10 30 14 38 18-2-22-6-40-14-58 14 14 22 32 26 50 6-20 14-36 28-50-8 20-14 38-14 60 10-6 22-10 36-24-8 20-24 30-34 40-6 30-6 58 0 96z" />
       <g>{order.map((s, i) => (
         <g key={i} transform={`translate(${s.x} ${s.y}) rotate(${s.turn})`}>
-          <path className={i < shown ? 'leaf on' : 'leaf'} style={{ '--i': i, fill: i < shown ? GREENS[i % 4] : undefined }} d="M0 13C-11 5-10-8 0-15 10-8 11 5 0 13z" />
+          <path className={i < shown ? 'leaf on' : 'leaf'} style={{ '--i': i, fill: i < shown ? GREENS[i % 4] : undefined }} d="M0 16C-14 6-13-10 0-19 13-10 14 6 0 16z" />
         </g>
       ))}</g>
       {complete && <g className="fruits">{[4, 13, 24, 9, 31].filter((i) => i < full).map((i) => <circle key={i} cx={SPOTS[i].x} cy={SPOTS[i].y + 8} r="8" />)}</g>}

@@ -18,6 +18,10 @@ The demo starts its own temporary MongoDB (downloaded the first time) and fills 
 
 To try the parent side on the same computer: sign in as teacher, open **Students**, press **Show QR code**, then **Open the link on this device**. Touch ID or Windows Hello does the scan.
 
+### A test site on the internet
+
+`npm run build:demo` builds it and `npm run demo` runs it. Set `NODE_ENV=production`, `HOST=0.0.0.0`, a random `JWT_SECRET`, your own `DEMO_PASSWORD` and `MONGOMS_DOWNLOAD_DIR` inside the project folder. Never give it `MONGODB_URI` of a real database: the demo uses its own, and everything in it is erased at every restart.
+
 ## Run it with your own MongoDB
 
 1. Copy `server/.env.example` to `server/.env` and set `MONGODB_URI`.

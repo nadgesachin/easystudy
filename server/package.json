@@ -8,6 +8,7 @@
     "seed": "node scripts/seed.js",
     "create-admin": "node scripts/create-admin.js",
     "sync-schools": "node scripts/sync-schools.js",
+    "demo:prepare": "node scripts/demo-prepare.js",
     "demo": "node scripts/demo.js",
     "test": "node --test"
   },

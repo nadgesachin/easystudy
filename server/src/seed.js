@@ -6,7 +6,8 @@ import {
 import { addDays, closesAt, isSunday, nextSchoolDay, today } from './dates.js';
 import { syncSchools } from './schools/source.js';
 
-export const DEMO_PASSWORD = 'easystudy123';
+// A demo on the internet sets its own, because this one is printed in the README.
+export const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'easystudy123';
 
 const NAMES = ['Aarav Patel', 'Ananya Rathod', 'Bhavya Solanki', 'Chirag Desai', 'Diya Varli', 'Farhan Shaikh',
   'Gauri Dhodi', 'Harsh Parmar', 'Isha Halpati', 'Jay Kokna', 'Kavya Joshi', 'Laksh Mahla', 'Meera Dubla',

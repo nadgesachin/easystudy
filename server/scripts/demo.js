@@ -5,11 +5,12 @@ import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { generateVAPIDKeys } from 'web-push';
 import { TEST_MONGODB } from './mongodb-version.js';
 
-const mongo = await MongoMemoryServer.create({ binary: { version: TEST_MONGODB } });
+const mongo = await MongoMemoryServer.create({ binary: { version: TEST_MONGODB }, instance: { args: ['--wiredTigerCacheSizeGB', '0.25'] } });
 process.env.MONGODB_URI = mongo.getUri('easystudy');
+process.env.DEMO = '1';
 process.env.PORT ||= '4000';
 process.env.HOST ||= '127.0.0.1'; // the demo passwords are public, so only this computer can open it
-process.env.APP_ORIGIN ||= `http://localhost:${process.env.PORT}`;
+process.env.APP_ORIGIN ||= process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT}`;
 
 if (!process.env.VAPID_PUBLIC_KEY) {
   const keys = generateVAPIDKeys();

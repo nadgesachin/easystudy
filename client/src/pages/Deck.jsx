@@ -15,7 +15,7 @@ const ANSWERS = [
 ];
 const nameOf = (answer) => ANSWERS.find(([value]) => value === answer);
 const complete = (a) => Boolean(a?.answer) && (a.answer !== 'not_done' || Boolean(a.reason));
-const same = (a, b) => ['answer', 'reason', 'stuck'].every((key) => (a?.[key] || null) === (b?.[key] || null));
+const same = (a, b) => ['answer', 'reason', 'stuck'].every((key) => (a?.[key]?.trim() || null) === (b?.[key]?.trim() || null));
 
 /** One subject at a time, then one sign for the whole day. */
 export function Deck({ child, day, reload }) {
@@ -26,6 +26,7 @@ export function Deck({ child, day, reload }) {
   const [at, setAt] = useState(() => { const first = day.items.findIndex((i) => !complete(signed[i.id])); return first < 0 ? day.items.length : first; });
   const [back, setBack] = useState(false);
   const [fresh, setFresh] = useState(false);
+  const [changed, setChanged] = useState(null); // the message, when the teacher corrected the homework meanwhile
   // The teacher may add a subject while this page is open: answers already given stay.
   useEffect(() => { setAnswers((now) => ({ ...signed, ...Object.fromEntries(Object.entries(now).filter(([k, v]) => k in signed && v.answer)) })); }, [signed]);
   useEffect(() => hush, []);
@@ -44,15 +45,21 @@ export function Deck({ child, day, reload }) {
     if (move) setTimeout(() => go(after(now)), 380);
   };
   const sign = () => run(async () => {
-    const { challengeId, options } = await api.post('/parent/signoff/options', {
-      studentId: child.id, dueOn: day.dueOn, answers: items.map((i) => ({ homeworkId: i.id, ...answers[i.id] })),
-    });
+    setChanged(null);
     try {
+      const { challengeId, options } = await api.post('/parent/signoff/options', {
+        studentId: child.id, dueOn: day.dueOn, answers: items.map((i) => ({ homeworkId: i.id, version: i.version, ...answers[i.id] })),
+      });
       await api.post('/parent/signoff/verify', { challengeId, response: await startAuthentication({ optionsJSON: options }) });
     } catch (e) {
-      // The teacher corrected the homework in this minute: show the new text at once.
-      if (e.code === 'changed') await reload();
-      throw e;
+      if (e.code !== 'changed') throw e;
+      // The teacher corrected the homework: start again at the first card, so nobody signs a text they have not seen.
+      setAnswers({});
+      setFresh(false);
+      setChanged(e);
+      go(0);
+      await reload();
+      return;
     }
     setFresh(true);
     await reload();
@@ -68,6 +75,7 @@ export function Deck({ child, day, reload }) {
         })}
         <button type="button" className={`last${isSigned ? ' ok' : ''}`} disabled={!ready} aria-current={step === items.length ? 'step' : undefined} onClick={() => go(items.length)}><Icon name="check" /><span>{t('साइन', 'Sign')}</span></button>
       </div>
+      <ErrorNote>{changed && errorText(changed, t)}</ErrorNote>
       {step < items.length
         ? <Card key={items[step].id} item={items[step]} answer={answers[items[step].id] ?? {}} back={back} set={(value, move) => set(items[step].id, value, move)} next={() => go(after(answers))} />
         : (

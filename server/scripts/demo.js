@@ -5,6 +5,9 @@ import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { generateVAPIDKeys } from 'web-push';
 import { TEST_MONGODB } from './mongodb-version.js';
 
+// Anyone can open a demo on the internet, and the usual password is printed in the README.
+if (process.env.NODE_ENV === 'production' && !process.env.DEMO_PASSWORD) throw new Error('Set DEMO_PASSWORD: this demo is on the internet');
+
 const mongo = await MongoMemoryServer.create({ binary: { version: TEST_MONGODB }, instance: { args: ['--wiredTigerCacheSizeGB', '0.25'] } });
 process.env.MONGODB_URI = mongo.getUri('easystudy');
 process.env.DEMO = '1';

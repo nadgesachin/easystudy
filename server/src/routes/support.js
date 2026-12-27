@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { Homework, OUTCOMES, SignOff, STAFF, STEPS, Student, SupportCase } from '../models.js';
-import { bad, HttpError, id, managedClass, managesClass, need, notFound, ownClass, str } from '../http.js';
+import { bad, HttpError, id, isClassTeacher, managedClass, managesClass, need, notFound, ownClass, str } from '../http.js';
 import { addDays, clock, today } from '../dates.js';
 import { missedAlerts } from '../status.js';
 import { doubtsOf } from '../doubts.js';
@@ -49,15 +49,21 @@ const caseView = (c) => c && {
 };
 
 support.get('/classes/:id/children/:studentId', async (req, res) => {
-  const { student } = await childOf(req, managedClass);
+  const { room, student } = await childOf(req, managedClass);
   const [progress, open] = await Promise.all([childProgress(student), SupportCase.findOne({ student: student._id, outcome: null }).lean()]);
-  res.json({ id: student.id, name: student.name, rollNo: student.rollNo, progress, support: caseView(open) ?? null });
+  res.json({ id: student.id, name: student.name, rollNo: student.rollNo, progress, ...(isClassTeacher(req.user, room) ? { support: caseView(open) ?? null } : { planOpen: Boolean(open) }) });
 });
 
 /* Support plans, class teacher only */
 
+async function planClass(req, classId) {
+  const room = await managedClass(req, classId);
+  if (!isClassTeacher(req.user, room)) throw new HttpError(403, 'class_teacher_only', 'Only the class teacher can do this');
+  return room;
+}
+
 support.get('/classes/:id/support', async (req, res) => {
-  const room = await managedClass(req, req.params.id);
+  const room = await planClass(req, req.params.id);
   const [cases, { missed }] = await Promise.all([
     SupportCase.find({ classroom: room._id, $or: [{ outcome: null }, { closedAt: { $gt: new Date(clock.now() - 30 * 86400000) } }] }).sort('lastStepAt').populate('student', 'name rollNo').lean(),
     missedAlerts(room._id),
@@ -73,7 +79,7 @@ support.get('/classes/:id/support', async (req, res) => {
 });
 
 support.post('/classes/:id/children/:studentId/support', async (req, res) => {
-  const { room, student } = await childOf(req, managedClass);
+  const { room, student } = await childOf(req, planClass);
   const { kind } = req.body;
   if (!STEPS.includes(kind)) throw bad('Choose what you did');
   const now = clock.now();
@@ -87,7 +93,7 @@ support.post('/classes/:id/children/:studentId/support', async (req, res) => {
 });
 
 support.put('/classes/:id/children/:studentId/support', async (req, res) => {
-  const { student } = await childOf(req, managedClass);
+  const { student } = await childOf(req, planClass);
   if (!OUTCOMES.includes(req.body.outcome)) throw bad('Choose how it ended');
   const closed = await SupportCase.updateOne({ student: student._id, outcome: null }, { $set: { outcome: req.body.outcome, closedAt: clock.now() } });
   if (!closed.matchedCount) throw notFound('This child has no open plan');

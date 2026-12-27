@@ -1,6 +1,6 @@
 import { Homework, SignOff } from './models.js';
 import { addDays, isOpen, today, weekStart } from './dates.js';
-import { dayStatus, statusOf } from './status.js';
+import { beforeJoining, dayStatus, statusOf } from './status.js';
 
 const WEEKS = 5;
 
@@ -8,10 +8,12 @@ const WEEKS = 5;
 export async function childProgress(student) {
   const now = today();
   const from = addDays(weekStart(now), -7 * (WEEKS - 1));
-  const homework = (await Homework.find({ classroom: student.classroom._id ?? student.classroom, dueOn: { $gte: from, $lte: now } }).sort('dueOn createdAt').lean())
-    .filter((h) => !isOpen(h.dueOn));
-  const signOffs = await SignOff.find({ student: student._id, homework: { $in: homework.map((h) => h._id) } }).lean();
+  // Every answer of the child, so work from an earlier class stays part of the story.
+  const signOffs = await SignOff.find({ student: student._id }).lean();
   const signOff = new Map(signOffs.map((s) => [String(s.homework), s]));
+  const classroom = student.classroom._id ?? student.classroom;
+  const homework = (await Homework.find({ dueOn: { $gte: from, $lte: now }, $or: [{ classroom }, { _id: { $in: signOffs.map((s) => s.homework) } }] }).sort('dueOn createdAt').lean())
+    .filter((h) => !isOpen(h.dueOn) && (signOff.has(String(h._id)) || !beforeJoining(h, student)));
   const byDay = new Map();
   const subjects = new Map();
   const total = { done: 0, not_done: 0, unsigned: 0, excused: 0, self: 0, helped: 0 };

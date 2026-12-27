@@ -10,7 +10,7 @@ import { tellParents } from '../reminder.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { weekLoad } from '../load.js';
 import { noteChange } from '../changes.js';
-import { classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
+import { beforeJoining, classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
@@ -110,7 +110,7 @@ classes.get('/classes/:id/students', async (req, res) => {
 classes.post('/classes/:id/students', async (req, res) => {
   const room = await managedClass(req, req.params.id);
   const student = await Student.create({
-    classroom: room._id, name: str(req.body.name, 'Name', { max: 80 }), rollNo: Number(req.body.rollNo),
+    classroom: room._id, name: str(req.body.name, 'Name', { max: 80 }), rollNo: Number(req.body.rollNo), joinedOn: today(),
   });
   res.status(201).json({ id: student.id });
 });
@@ -143,7 +143,7 @@ classes.post('/classes/:id/students/import', async (req, res) => {
   if (taken.length) {
     throw new HttpError(409, 'roll_taken', `Nothing was saved. These roll numbers already belong to another child: ${taken.map((r) => r.rollNo).join(', ')}`);
   }
-  const created = await Student.create(rows.filter((r) => !byRoll.has(r.rollNo)).map((r) => ({ classroom: room._id, name: r.name, rollNo: r.rollNo })), { ordered: true }) ?? [];
+  const created = await Student.create(rows.filter((r) => !byRoll.has(r.rollNo)).map((r) => ({ classroom: room._id, name: r.name, rollNo: r.rollNo, joinedOn: today() })), { ordered: true }) ?? [];
   for (const s of created) byRoll.set(s.rollNo, s);
   const ids = rows.map((r) => byRoll.get(r.rollNo)._id);
   const known = await Parent.find({ students: { $in: ids } }).select('name relation students').lean();
@@ -189,7 +189,7 @@ classes.put('/students/:id/class', async (req, res) => {
   const to = await managedClass(req, id(req.body.classId, 'class'));
   if (!from.school.equals(to.school._id)) throw bad('Choose a class of the same school');
   if (from._id.equals(to._id)) throw bad('The child is already in this class');
-  student.set({ classroom: to._id, rollNo: Number(req.body.rollNo) });
+  student.set({ classroom: to._id, rollNo: Number(req.body.rollNo), joinedOn: today() });
   await student.save();
   await SupportCase.updateMany({ student: student._id, outcome: null }, { $set: { classroom: to._id } });
   await LuckyCheck.updateMany({ classroom: from._id }, { $pull: { picks: { student: student._id } } });
@@ -332,7 +332,7 @@ classes.get('/homework/:id', async (req, res) => {
     students: students.map((s) => {
       const so = byStudent.get(String(s._id));
       return {
-        ...person(s), status: statusOf(so), answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '',
+        ...person(s), status: !so && beforeJoining(homework, s) ? 'excused' : statusOf(so), answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '',
         via: so?.via ?? null, signedAt: so?.signedAt ?? null, mark: so?.teacherMark ?? null,
         parent: so?.parent ? { name: so.parent.name, relation: so.parent.relation } : null,
       };
@@ -344,19 +344,19 @@ classes.get('/homework/:id', async (req, res) => {
  * A signature belongs to the exact text the parent saw. So signed homework changes only while parents can still sign,
  * only when the teacher asks for it (again), and then the old signs go and those parents are told.
  */
-async function dropSigns(homework, again) {
+async function dropSigns(homework, again, { open = isOpen(homework.dueOn), kind = 'changed' } = {}) {
   if (!await SignOff.exists({ homework: homework._id })) return;
   if (!again) throw bad('Parents have already signed this homework', 'already_signed');
-  if (!isOpen(homework.dueOn)) throw bad('Sign-off has closed, so this homework can no longer be changed', 'closed');
+  if (!open) throw bad('Sign-off has closed, so this homework can no longer be changed', 'closed');
   if (await SignOff.exists({ homework: homework._id, teacherMark: { $in: MARKS } })) throw bad('You have already checked this homework, so it can no longer be changed', 'checked');
   const signed = (await SignOff.find({ homework: homework._id, via: 'passkey' }).select('student').lean()).map((s) => s.student);
   await SignOff.deleteMany({ homework: homework._id });
-  tellParents(signed, 'changed').catch((err) => console.error('Message round failed:', err.name));
+  tellParents(signed, kind).catch((err) => console.error('Message round failed:', err.name));
 }
 
 classes.delete('/homework/:id', async (req, res) => {
   const homework = await changeableHomework(req, req.params.id);
-  await dropSigns(homework, req.query.again === '1');
+  await dropSigns(homework, req.query.again === '1', { kind: 'removed' });
   await Homework.deleteOne({ _id: homework._id });
   if (homework.file) await HomeworkFile.deleteOne({ _id: homework.file });
   res.json({ ok: true });
@@ -394,11 +394,13 @@ classes.put('/homework/:id', async (req, res) => {
   const homework = await changeableHomework(req, req.params.id);
   const { dueOn } = req.body;
   if (!isDay(dueOn) || !isOpen(dueOn)) throw bad('Due date must be a coming day');
+  // Asked before the new due day is set: a day that has closed stays closed.
+  const open = isOpen(homework.dueOn);
   homework.set({
     subject: str(req.body.subject, 'Subject', { max: 40 }), title: str(req.body.title, 'Homework', { max: 140 }),
     details: str(req.body.details, 'Details', { optional: true, max: 2000 }), dueOn, ...extras(req.body),
   });
-  await dropSigns(homework, req.body.again === true);
+  await dropSigns(homework, req.body.again === true, { open });
   await homework.save();
   res.json({ ok: true });
 });

@@ -25,7 +25,7 @@ export function ChildPage() {
             {p.stuck.length ? <ul className="ruled">{p.stuck.map((s) => <li key={s.id}><span><b>{s.subject}</b> {s.stuck || s.title} <small>{dayName(s.dueOn)}</small></span><span className={`tag ${s.explained ? 'done' : 'unsigned'}`}>{s.explained ? 'Explained' : 'Waiting'}</span></li>)}</ul> : <p>Nothing marked in the last 5 weeks.</p>}
           </section>
         </section>
-        <aside><Support path={`/classes/${id}/children/${studentId}/support`} support={data.support} name={first} reload={reload} /></aside>
+        <aside>{data.support === undefined ? <section className="card stack"><h2>Support plan</h2><p>{data.planOpen ? 'The class teacher has an open plan for this child.' : 'There is no open plan for this child.'}</p><small>Only the class teacher sees the steps and notes.</small></section> : <Support path={`/classes/${id}/children/${studentId}/support`} support={data.support} name={first} reload={reload} />}</aside>
       </div>
     </StaffPage>
   );

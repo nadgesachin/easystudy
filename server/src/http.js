@@ -115,6 +115,9 @@ export async function ownClass(req, classId) {
 /** Children, parents and settings belong to the class teacher and the admins, not to subject teachers. */
 export const managesClass = (user, room) => user.role !== 'teacher' || user._id.equals(room.teacher);
 
+/** The notes of a support plan are for the class teacher alone, not even for the admins. */
+export const isClassTeacher = (user, room) => user._id.equals(room.teacher);
+
 export async function managedClass(req, classId) {
   const room = await ownClass(req, classId);
   if (!managesClass(req.user, room)) throw new HttpError(403, 'class_teacher_only', 'Only the class teacher can do this');

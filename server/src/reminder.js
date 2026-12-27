@@ -37,6 +37,10 @@ const MESSAGES = {
     hi: { title: 'होमवर्क बदला गया है', body: 'टीचर ने होमवर्क ठीक किया है। एक बार फिर देखकर साइन कर दीजिए।' },
     en: { title: 'The homework was changed', body: 'The teacher corrected the homework. Please look and sign once more.' },
   },
+  removed: {
+    hi: { title: 'एक होमवर्क हटाया गया है', body: 'टीचर ने एक होमवर्क वापस ले लिया है। आपको कुछ नहीं करना है।' },
+    en: { title: 'A homework was taken back', body: 'The teacher removed one homework. There is nothing you need to do.' },
+  },
   weekly: {
     hi: { title: 'हफ़्ते का सार तैयार है', body: 'इस हफ़्ते होमवर्क कैसा रहा, easyStudy में देखें।' },
     en: { title: 'The week at a glance', body: 'Open easyStudy to see how homework went this week.' },

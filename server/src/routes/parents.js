@@ -4,7 +4,7 @@ import { ANSWERS, Homework, HomeworkFile, Notice, Parent, REASONS, SignOff, STAF
 import { bad, HttpError, id, isObject, need, notFound, ownClass, startSession, str } from '../http.js';
 import { config } from '../config.js';
 import { addDays, clock, closesAt, isDay, isOpen, today } from '../dates.js';
-import { className, dayStatus, statusOf } from '../status.js';
+import { beforeJoining, className, dayStatus, statusOf } from '../status.js';
 import { authenticationOptions, registrationOptions, verifyAuthentication, verifyRegistration } from '../passkeys.js';
 import { isPushAddress, notify, reminderOn } from '../reminder.js';
 import { hashToken } from './classes.js';
@@ -108,8 +108,9 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
       const explained = [];
       for (const h of homework.filter((x) => x.classroom.equals(child.classroom._id))) {
         const so = signOffs.find((s) => s.homework.equals(h._id) && s.student.equals(child._id));
+        if (!so && !isOpen(h.dueOn) && beforeJoining(h, child)) continue;
         const status = statusOf(so);
-        const item = { id: h._id, subject: h.subject, title: h.title, details: h.details, file: h.file ?? null, dueOn: h.dueOn, status, minutes: h.minutes ?? null, ask: h.ask ?? '' };
+        const item = { id: h._id, version: h.updatedAt.getTime(), subject: h.subject, title: h.title, details: h.details, file: h.file ?? null, dueOn: h.dueOn, status, minutes: h.minutes ?? null, ask: h.ask ?? '' };
         if (so?.explainedAt > new Date(clock.now() - EXPLAINED_DAYS * 86400000)) explained.push({ id: h._id, subject: h.subject, title: h.title, stuck: so.stuck ?? '', at: so.explainedAt });
         if (isOpen(h.dueOn)) {
           days[h.dueOn] ??= { dueOn: h.dueOn, closesAt: closesAt(h.dueOn), items: [] };
@@ -148,6 +149,8 @@ parents.get('/parent/children/:id/progress', need('parent'), async (req, res) =>
   res.json(await childProgress(await Student.findById(studentId)));
 });
 
+const changed = () => new HttpError(409, 'changed', 'The teacher changed the homework. Please look again and sign.');
+
 parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
   const { dueOn, answers } = req.body;
   const studentId = id(req.body.studentId, 'student');
@@ -162,6 +165,8 @@ parents.post('/parent/signoff/options', need('parent'), async (req, res) => {
   const given = new Map((Array.isArray(answers) ? answers : []).map((a) => [String(a?.homeworkId), a]));
   const signed = homework.map((h) => {
     const a = given.get(h.id);
+    // What the parent has on the screen must be what the teacher has now.
+    if (a?.version !== undefined && a.version !== h.updatedAt.getTime()) throw changed();
     if (!ANSWERS.includes(a?.answer)) throw bad('Answer every subject before signing', 'incomplete');
     if (a.answer === 'not_done' && !REASONS.includes(a.reason)) throw bad('Choose a reason', 'incomplete');
     return { homeworkId: h.id, version: h.updatedAt.getTime(), answer: a.answer, reason: a.answer === 'not_done' ? a.reason : null,
@@ -177,7 +182,10 @@ parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
   if (!isOpen(payload.dueOn)) throw new HttpError(409, 'closed', 'Sign-off for this day has closed');
   // The sign belongs to the text the parent saw. If the teacher changed it meanwhile, they look again.
   const current = new Map((await Homework.find({ _id: { $in: payload.answers.map((a) => a.homeworkId) } }).select('updatedAt').lean()).map((h) => [String(h._id), h.updatedAt.getTime()]));
-  if (payload.answers.some((a) => current.get(a.homeworkId) !== a.version)) throw new HttpError(409, 'changed', 'The teacher changed the homework. Please look again and sign.');
+  if (payload.answers.some((a) => current.get(a.homeworkId) !== a.version)) throw changed();
+  // An explanation counts only for the question it answered. Another question is a new doubt.
+  const before = new Map((await SignOff.find({ homework: { $in: payload.answers.map((a) => a.homeworkId) }, student: payload.studentId }).lean()).map((s) => [String(s.homework), s]));
+  const sameDoubt = (a) => a.reason === 'not_understood' && before.get(a.homeworkId)?.reason === 'not_understood' && (before.get(a.homeworkId).stuck ?? '') === (a.stuck ?? '');
   const signedAt = new Date();
   await SignOff.bulkWrite(payload.answers.map(({ homeworkId, answer, reason, stuck }) => ({
     updateOne: {
@@ -185,7 +193,7 @@ parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
       update: {
         $set: { answer, via: 'passkey', parent: req.parent._id, credentialId, signedAt, ...(reason && { reason }), ...(stuck && { stuck }) },
         // Saying it is done again after an explanation also ends the doubt.
-        $unset: { ...(!reason && { reason: 1 }), ...(!stuck && { stuck: 1 }), ...(reason !== 'not_understood' && { explainedAt: 1 }) },
+        $unset: { ...(!reason && { reason: 1 }), ...(!stuck && { stuck: 1 }), ...(!sameDoubt({ homeworkId, reason, stuck }) && { explainedAt: 1 }) },
       },
       upsert: true,
     },

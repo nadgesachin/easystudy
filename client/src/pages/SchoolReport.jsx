@@ -8,7 +8,9 @@ const share = (value) => (value === null ? '–' : `${value}%`);
 /** One page for the monthly meeting. Counts only, no child's name. */
 export function SchoolReport({ id, today }) {
   const [month, setMonth] = useState(today.slice(0, 7));
-  const { data, error } = useLoad(`/admin/schools/${id}/report?month=${month}`);
+  const { data: loaded, error } = useLoad(`/admin/schools/${id}/report?month=${month}`);
+  // The last month stays loaded while the next one comes. It must never stand under the wrong heading.
+  const data = loaded?.month === month ? loaded : null;
   return (
     <>
       <section className="card stack report">

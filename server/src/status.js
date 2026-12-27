@@ -12,6 +12,9 @@ export function statusOf(signOff) {
   return signOff.answer === 'not_done' ? 'not_done' : 'done';
 }
 
+/** Homework from before the child came to this class. */
+export const beforeJoining = (homework, student) => Boolean(student.joinedOn) && homework.dueOn <= student.joinedOn;
+
 /** One status for a child's whole day: the least finished subject decides. */
 export function dayStatus(statuses) {
   if (statuses.includes('not_done')) return 'not_done';
@@ -30,7 +33,8 @@ export async function classRecord(classId, from, to) {
   const signOffs = await SignOff.find({ homework: { $in: homework.map((h) => h._id) } }).lean();
   const byKey = new Map(signOffs.map((s) => [key(s.homework, s.student), s]));
   const signOff = (h, s) => byKey.get(key(h._id, s._id));
-  return { students, homework, signOff, status: (h, s) => statusOf(signOff(h, s)) };
+  const status = (h, s) => (beforeJoining(h, s) && !signOff(h, s) ? 'excused' : statusOf(signOff(h, s)));
+  return { students, homework, signOff, status };
 }
 
 export const lastDueDay = async (classId, upTo = today()) =>

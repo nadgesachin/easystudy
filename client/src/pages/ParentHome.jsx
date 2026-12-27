@@ -72,7 +72,9 @@ function Child({ child, reload }) {
     // If this fails, the messages simply count as unread until the next visit.
     api.post(`/parent/children/${child.id}/seen`).then(reload).catch(() => {});
   }, [tab, unread, child.id, reload]);
-  const refresh = () => Promise.all([reload(), reloadProgress()]);
+  // The day stays on the screen after signing, so the parent sees that it worked.
+  const refresh = () => { setDueOn(day?.dueOn ?? null); return reloadAll(); };
+  const reloadAll = () => Promise.all([reload(), reloadProgress()]);
   // The newest unread message waits on the first page, so a parent who opens only that page still sees it.
   const news = child.notices.find((n) => !n.seen);
   const tabs = [['today', t('आज', 'Today'), 'homework'], ['progress', t('प्रोग्रेस', 'Progress'), 'progress'], ['messages', t('मैसेज', 'Messages'), 'messages']];

@@ -31,7 +31,7 @@ const LINES = {
   unsignedCount: [
     ['जिनके घर से साइन नहीं आया: {n}। काम किया हो तो अपनी कॉपी टीचर को दिखाओ!', 'No sign from home yet: {n}. Show your teacher your notebook!'],
   ],
-  notHere: [['ये बात मैं सबके सामने नहीं बताता। टीचर के फ़ोन पर देखो!', 'I do not say that in front of everyone. It is on the teacher’s phone!']],
+  notHere: [['रोल नंबर से मैं कुछ नहीं बताता। शाबाशी देनी हो तो आसमान में किसी पतंग को छुओ!', 'I do not answer to roll numbers. To praise someone, tap a kite in the sky!']],
   mission: [
     ['ढम ढम ढम! पूरी क्लास का मिशन: {activity}! कौन करेगा?', 'Drum roll! A mission for the class: {activity}! Who wants to try?'],
   ],

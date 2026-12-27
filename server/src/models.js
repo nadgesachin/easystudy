@@ -75,6 +75,8 @@ const student = new Schema({
   classroom: ref('ClassRoom', { required: true }),
   name: text(80, { required: true }),
   rollNo: { type: Number, required: true, min: 1, max: 999 },
+  // The day the child came to this class. Homework due until then was never theirs. Empty: from the beginning.
+  joinedOn: String,
 }, { timestamps: true });
 student.index({ classroom: 1, rollNo: 1 }, { unique: true });
 export const Student = model('Student', student);

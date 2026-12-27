@@ -121,18 +121,20 @@ export function Panel({ device = null }) {
     setScene('question');
     return tell('question', { work: doubts.slice(0, 2).map(doubtText).join('. ') });
   };
+  // Without names, an answer to a roll number would tell the class who has not finished. So every number gets the same one.
   const praiseFor = (rollNo) => {
+    if (rollNo && !data.names) return tell('notHere');
     if (!rollNo) return done.length ? praise(done[Math.floor(Math.random() * done.length)]) : tell('none');
     const student = data.students.find((s) => s.rollNo === rollNo);
-    return student ? praise(student) : tell(data.names ? 'noRoll' : 'notHere');
+    return student ? praise(student) : tell('noRoll');
   };
   const activityFor = (rollNo) => {
+    if (!data.names) return giveActivity();
     if (rollNo) {
       const student = data.students.find((s) => s.rollNo === rollNo);
-      if (!student) return tell(data.names ? 'noRoll' : 'notHere');
+      if (!student) return tell('noRoll');
       return student.status === 'unsigned' ? askNotebook(student) : giveActivity(student);
     }
-    if (!data.names) return giveActivity();
     if (data.open) return tell('open');
     if (!rest.length) return tell(allDone ? 'allDone' : 'unsigned', { names: namesOf(unsigned) });
     return giveActivity(rest.find((s) => !given.current.has(s.id)) ?? rest[0]);

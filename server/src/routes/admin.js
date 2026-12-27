@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Change, ClassRoom, Homework, Notice, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
 import { bad, handoutPassword, HttpError, id, isObject, LOGIN_DOMAIN, need, newPassword, notFound, ownClass, str } from '../http.js';
 import { addDays, clock, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
-import { className, statusOf } from '../status.js';
+import { beforeJoining, className, statusOf } from '../status.js';
 import { noteChange } from '../changes.js';
 import { weekLoad } from '../load.js';
 import { syncSchools } from '../schools/source.js';
@@ -252,30 +252,38 @@ const STALE_DAYS = 7;
 async function classResults(rooms, from, to) {
   const ids = rooms.map((r) => r._id);
   const [students, homework] = await Promise.all([
-    Student.find({ classroom: { $in: ids } }).select('classroom').lean(),
+    Student.find({ classroom: { $in: ids } }).select('classroom joinedOn').lean(),
     Homework.find({ classroom: { $in: ids }, dueOn: { $gte: from, $lte: to } }).select('classroom dueOn minutes').lean(),
   ]);
   const closed = homework.filter((h) => !isOpen(h.dueOn));
   const signOffs = await SignOff.find({ homework: { $in: closed.map((h) => h._id) } }).select('homework student answer reason explainedAt teacherMark').lean();
-  const room = new Map(closed.map((h) => [String(h._id), String(h.classroom)]));
-  const here = new Set(students.map((s) => String(s._id)));
-  const result = new Map(ids.map((x) => [String(x), { students: 0, homework: 0, minutes: 0, last: null, done: 0, not_done: 0, excused: 0, unsigned: 0, signed: 0, checked: 0, doubts: 0, waitingDoubts: 0 }]));
-  for (const s of students) result.get(String(s.classroom)).students += 1;
+  const work = new Map(closed.map((h) => [String(h._id), h]));
+  const childOf = new Map(students.map((s) => [String(s._id), s]));
+  /** Homework this child was expected to do: given in their class, since they came. */
+  const theirs = (h, s) => Boolean(s) && h.classroom.equals(s.classroom) && !beforeJoining(h, s);
+  const result = new Map(ids.map((x) => [String(x), { students: 0, homework: 0, expected: 0, minutes: 0, last: null, done: 0, not_done: 0, excused: 0, unsigned: 0, signed: 0, checked: 0, doubts: 0, waitingDoubts: 0 }]));
+  for (const s of students) {
+    const r = result.get(String(s.classroom));
+    r.students += 1;
+    r.expected += closed.filter((h) => theirs(h, s)).length;
+  }
   for (const h of closed) {
     const r = result.get(String(h.classroom));
     r.homework += 1;
     r.minutes += h.minutes ?? 0;
     if (!r.last || h.dueOn > r.last) r.last = h.dueOn;
   }
-  for (const s of signOffs.filter((x) => here.has(String(x.student)))) {
-    const r = result.get(room.get(String(s.homework)));
+  for (const s of signOffs) {
+    const h = work.get(String(s.homework));
+    if (!theirs(h, childOf.get(String(s.student)))) continue;
+    const r = result.get(String(h.classroom));
     const status = statusOf(s);
     if (status !== 'unsigned') r[status] += 1;
     if (s.answer) r.signed += 1;
     if (s.teacherMark) r.checked += 1;
     if (s.reason === 'not_understood') { r.doubts += 1; if (!s.explainedAt) r.waitingDoubts += 1; }
   }
-  for (const r of result.values()) r.unsigned = Math.max(0, r.students * r.homework - r.done - r.not_done - r.excused);
+  for (const r of result.values()) r.unsigned = Math.max(0, r.expected - r.done - r.not_done - r.excused);
   return result;
 }
 
@@ -308,7 +316,7 @@ admin.get('/schools/:id/today', async (req, res) => {
       return {
         id: r.id, name: className(r), teacher: r.teacher?.name ?? null, students: w.students, registered: numbers.get(r.id).registered,
         ready: ready.some((x) => x.equals(r._id)), lastGiven: numbers.get(r.id).last,
-        done: doneRate(w), signed: percent(w.signed, w.students * w.homework), checked: percent(w.checked, w.students * w.homework),
+        done: doneRate(w), signed: percent(w.signed, w.expected), checked: percent(w.checked, w.expected),
         waitingDoubts: w.waitingDoubts, load: loads[i], support: support(r._id),
       };
     }),
@@ -333,7 +341,7 @@ admin.get('/schools/:id/report', async (req, res) => {
       const cases = closed.filter((c) => c.classroom.equals(r._id));
       return {
         id: r.id, name: className(r), teacher: r.teacher?.name ?? null, students: n.students, homework: n.homework,
-        done: doneRate(n), signed: percent(n.signed, n.students * n.homework), checked: percent(n.checked, n.students * n.homework),
+        done: doneRate(n), signed: percent(n.signed, n.expected), checked: percent(n.checked, n.expected),
         doubts: n.doubts, support: cases.length, better: cases.filter((c) => c.outcome === 'better').length,
       };
     }),

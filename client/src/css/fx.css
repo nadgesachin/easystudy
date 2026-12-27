@@ -1,0 +1,45 @@
+/* Moving parts shared by all pages. Motion always says something: a stamp lands when a parent signs,
+   a leaf opens for finished work. Only transform and opacity move, so old phones stay smooth. */
+:root {
+  --violet: #6a4be0; --violet-bg: #ece7ff; --coral: #c8401f; --coral-bg: #ffe6dc; --teal: #0b7480; --teal-bg: #d8f3f4;
+  --olive: #4a7413; --olive-bg: #e8f5d3; --pink: #b32673; --pink-bg: #ffe1f0;
+  --spring: cubic-bezier(.3, 1.5, .5, 1); --calm: cubic-bezier(.2, .8, .3, 1);
+}
+.violet { --tone: var(--violet); --tone-bg: var(--violet-bg); } .coral { --tone: var(--coral); --tone-bg: var(--coral-bg); }
+.teal { --tone: var(--teal); --tone-bg: var(--teal-bg); } .olive { --tone: var(--olive); --tone-bg: var(--olive-bg); } .pink { --tone: var(--pink); --tone-bg: var(--pink-bg); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(60px) rotate(2deg); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-60px) rotate(-2deg); } }
+@keyframes slam { 0% { opacity: 0; transform: scale(3.2) rotate(14deg); } 55% { opacity: 1; transform: scale(.9) rotate(-5deg); } 75% { transform: scale(1.06) rotate(-2deg); } 100% { transform: none; } }
+@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translate(-3px, 3px); } 50% { transform: translate(3px, -1px); } 75% { transform: translate(-1px, 1px); } }
+@keyframes fall { from { transform: translate(0, -12vh) rotate(0); } to { transform: translate(var(--drift), 108vh) rotate(var(--turn)); } }
+@keyframes fill-ring { from { stroke-dashoffset: 100; } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes flicker { 0%, 100% { transform: rotate(-2deg) scale(1); } 50% { transform: rotate(3deg) scale(1.07); } }
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgb(43 63 196 / .45); } 60% { box-shadow: 0 0 0 16px rgb(43 63 196 / 0); } }
+
+.confetti { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
+.confetti i { position: absolute; top: 0; left: var(--x); width: 10px; height: 16px; border-radius: 2px; animation: fall var(--time) var(--wait) ease-in both; }
+
+.ring { position: relative; flex: none; width: var(--size); height: var(--size); } .ring svg { width: 100%; rotate: -90deg; }
+.ring circle { fill: none; stroke: var(--rule); stroke-width: 11; } .ring .fill { stroke: var(--good); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--to); animation: fill-ring 1s var(--calm); transition: stroke-dashoffset .8s var(--calm); }
+.ring .fill[style*='--to: 100;'], .ring .fill[style='--to: 100'] { opacity: 0; }
+.ring > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; } .ring b { font: 700 25px/1 var(--display); } .ring small { font-size: 14px; }
+
+.tree { display: block; width: 100%; } .tree .ground { fill: rgb(22 32 92 / .22); } .tree .trunk { fill: #9a6236; }
+.tree .leaf { fill: rgb(255 255 255 / .2); } .tree .leaf.on { transform-box: fill-box; transform-origin: 50% 100%; animation: pop .55s calc(var(--i) * 45ms) var(--spring) both; }
+.tree .fruits circle { fill: #ff5a4f; stroke: #fff; stroke-width: 2; transform-box: fill-box; transform-origin: 50% 0; animation: pop .6s 2.6s var(--spring) both; }
+
+.cell { position: relative; display: grid; place-content: center; aspect-ratio: 1; border-radius: 9px; background: var(--soft); font-style: normal; } .cell i { font-style: normal; line-height: 1; }
+.cell.done { background: var(--good); color: #fff; } .cell.not_done { background: #fff; box-shadow: inset 0 0 0 2px var(--quiet); color: var(--quiet); } .cell.unsigned { background: var(--wait-bg); color: var(--wait); font-weight: 600; } .cell.excused, .cell.absent { background: var(--rule); color: var(--quiet); } .cell.now { outline: 3px solid var(--yellow); outline-offset: 1px; }
+.day-grid { display: grid; gap: 6px; max-width: 460px; } .week { display: grid; grid-template-columns: 58px repeat(6, 1fr); gap: 6px; align-items: center; } .week b { text-align: center; color: var(--quiet); } .week .cell { animation: pop .4s calc(var(--i) * 18ms) var(--spring) both; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; } .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend .cell { width: 24px; border-radius: 6px; font-size: 14px; }
+.progress-top { display: flex; align-items: center; gap: 16px; } .badges { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.badge { display: grid; align-content: center; padding: 12px 14px; border-radius: 14px; line-height: 1.25; animation: rise .5s var(--calm) both; } .badge b { font: 700 34px/1 var(--display); } .badge.fire { background: var(--coral-bg); color: #8d2a11; } .badge.star { background: var(--yellow); }
+.bars { display: grid; gap: 10px; } .bars li { display: grid; grid-template-columns: 24px 92px 1fr auto; align-items: center; gap: 10px; } .bars .icon { color: var(--tone); }
+.bar { height: 14px; border-radius: 7px; background: var(--soft); overflow: hidden; } .bar i { display: block; width: 100%; height: 100%; border-radius: 7px; background: var(--tone, var(--cover)); transform: scaleX(var(--to)); transform-origin: 0 50%; animation: grow-x .9s var(--calm); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

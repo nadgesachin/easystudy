@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { dayName } from '../lang.jsx';
+import { ShareDay } from '../share.jsx';
 import { ErrorNote, Field, Goal, Loading, Notebook, StaffPage, useAction, useLoad } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 import { CheckTab, Faces } from './CheckTab.jsx';
@@ -34,15 +35,17 @@ export function ClassPage() {
 }
 
 /** What to do now, so nobody has to look for it. */
-function Today({ room, give, openTab }) {
+function Today({ room, give, openTab, reload }) {
   const { toCheck } = room;
+  const { busy, error, run } = useAction();
+  const setFree = (free) => run(async () => { await api.put(`/classes/${room.id}/free`, { day: room.nextDue, free }); await reload(); });
   const steps = [];
   if (room.manages && !room.students) steps.push(['Add the children of this class', 'Add students', () => openTab('students')]);
   else if (room.manages && !room.registered) steps.push(['No parent has registered yet. Show the QR codes at a parents’ meeting.', 'Register parents', () => openTab('students')]);
   if (toCheck && !toCheck.open && toCheck.homework > 0 && toCheck.unsigned + toCheck.notDone > 0) {
     steps.push([`${dayName(toCheck.day)}: ${toCheck.unsigned} without a sign, ${toCheck.notDone} not done`, 'Check notebooks', () => openTab('check')]);
   }
-  if (room.students > 0) steps.push(room.given ? null : [`No homework yet for ${dayName(room.nextDue)}`, 'Give homework', give]);
+  if (room.students > 0) steps.push(room.given || room.free ? null : [`No homework yet for ${dayName(room.nextDue)}`, 'Give homework', give, room.manages && ['None that day', () => setFree(true)]]);
   if (room.manages && room.students > 0 && !room.panels) steps.push(['The classroom screen is not connected', 'Connect a screen', () => openTab('settings')]);
   const open = steps.filter(Boolean);
   return (
@@ -50,8 +53,10 @@ function Today({ room, give, openTab }) {
       <Notebook mood={open.length ? 'calm' : 'happy'} />
       <div>
         <h2>{open.length ? 'To do now' : 'All done!'}</h2>
-        {open.length ? <ul className="plain">{open.map(([text, name, act], i) => <li key={name} style={{ '--i': i }}><span>{text}</span><button type="button" className="btn accent" onClick={act}>{name}</button></li>)}</ul>
-          : <p>Homework for {dayName(room.nextDue)} is given and the last notebooks are checked.</p>}
+        {open.length ? <ul className="plain">{open.map(([text, name, act, other], i) => <li key={name} style={{ '--i': i }}><span>{text}</span>{other && <button type="button" className="btn quiet" disabled={busy} onClick={other[1]}>{other[0]}</button>}<button type="button" className="btn accent" onClick={act}>{name}</button></li>)}</ul>
+          : !room.free && <p>Homework for {dayName(room.nextDue)} is given and the last notebooks are checked.</p>}
+        {room.free && <p>You told parents there is no homework for {dayName(room.nextDue)}. {room.manages && <button type="button" className="btn quiet" disabled={busy} onClick={() => setFree(false)}>Take it back</button>}</p>}
+        <ErrorNote>{error?.message}</ErrorNote>
       </div>
     </section>
   );
@@ -78,7 +83,7 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
   return (
     <div className="split">
       <section className="stack">
-        <Today room={room} give={() => setAdding(true)} openTab={openTab} />
+        <Today room={room} give={() => setAdding(true)} openTab={openTab} reload={reloadRoom} />
         <ClassFaces id={room.id} openCheck={() => openTab('check')} />
         <Doubts id={room.id} />
         <div className="row between"><h2>Last two weeks</h2><button type="button" className="btn primary" onClick={() => setAdding(true)}>Give homework</button></div>
@@ -87,7 +92,7 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
           const items = data.filter((h) => h.dueOn === day);
           return (
             <div key={day} className="card">
-              <h3>Due {dayName(day)} {items[0].open && <span className="tag open">Parents can sign</span>}</h3>
+              <div className="row between"><h3>Due {dayName(day)} {items[0].open && <span className="tag open">Parents can sign</span>}</h3>{items[0].open && <ShareDay day={day} className={room.name} items={items} />}</div>
               <ul className="ruled">
                 {items.map((h) => (
                   <li key={h.id}>

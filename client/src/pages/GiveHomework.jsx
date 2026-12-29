@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { dayName } from '../lang.jsx';
 import { shrinkPhoto } from '../photo.js';
+import { ShareDay } from '../share.jsx';
 import { Dialog, ErrorNote, Field, useAction } from '../ui.jsx';
 
 const SUBJECTS = ['Maths', 'Hindi', 'English', 'EVS', 'Gujarati', 'Marathi', 'Science', 'Social Science'];
@@ -35,7 +36,8 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
     return subjects.length ? subjects.slice(0, 8).map((s) => blank(s)) : [blank()];
   });
   const [dueOn, setDueOn] = useState(room.nextDue);
-  const [sent, setSent] = useState(0);
+  const [sent, setSent] = useState([]);
+  const [finished, setFinished] = useState(false);
   const { busy, error, run } = useAction();
   useEffect(() => { saveDraft(room.id, rows); }, [room.id, rows]);
   const set = (key, value) => setRows((now) => now.map((r) => (r.key === key ? { ...r, ...value } : r)));
@@ -49,25 +51,34 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
-      let done = 0;
+      const done = [];
       try {
         for (const row of ready) {
           const form = new FormData();
           for (const [name, value] of Object.entries({ subject: row.subject, title: row.title, details: row.details, minutes: row.minutes, ask: row.ask, dueOn })) form.append(name, value);
           if (row.file) form.append('file', await shrinkPhoto(row.file));
           await api.post(`/classes/${room.id}/homework`, form);
-          done += 1;
+          done.push({ subject: row.subject, title: row.title });
           // A sent subject leaves the form, so trying again never sends it twice.
           setRows((now) => now.filter((r) => r.key !== row.key));
         }
       } finally {
-        setSent((n) => n + done);
-        if (done) await onSaved();
+        setSent((now) => [...now, ...done]);
+        if (done.length) await onSaved();
       }
       saveDraft(room.id, []);
-      onClose();
+      setFinished(true);
     });
   };
+  if (finished) {
+    return (
+      <Dialog title="Homework is given" onClose={onClose}>
+        <p className="success" role="status">{sent.length === 1 ? '1 subject' : `${sent.length} subjects`} for {dayName(dueOn)}. Parents see it now.</p>
+        <p>Does the class have a WhatsApp group? Send it there too, so that no family misses it. It names no child.</p>
+        <div className="row"><ShareDay day={dueOn} className={room.name} items={sent} big /><button type="button" className="btn outline" onClick={onClose}>Done</button></div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog wide title="Give homework" onClose={onClose}>
       <form onSubmit={submit}>
@@ -92,7 +103,7 @@ export function GiveHomework({ room, subjects, onClose, onSaved }) {
         <datalist id="subjects">{SUBJECTS.map((s) => <option key={s} value={s} />)}</datalist>
         <button type="button" className="btn quiet" onClick={() => setRows([...rows, blank()])}>+ Another subject</button>
         {planned > 0 && <p className={over ? 'hint' : ''}>{room.load.limit === 0 ? `About ${planned} minutes. The School Bag Policy 2020 asks for no written homework in classes 1 and 2, so better something to talk about, draw or play.` : over ? `With this the class has about ${week} minutes this week. The guide for this class is ${room.load.limit}.` : `About ${planned} minutes in all.`}</p>}
-        <ErrorNote>{error && `${error.message}${sent ? `. ${sent} already given, the rest is still here.` : ''}`}</ErrorNote>
+        <ErrorNote>{error && `${error.message}${sent.length ? `. ${sent.length} already given, the rest is still here.` : ''}`}</ErrorNote>
         <button className="btn primary" disabled={busy || !ready.length}>{busy ? 'Sending…' : ready.length > 1 ? `Give homework in ${ready.length} subjects` : 'Give homework'}</button>
       </form>
     </Dialog>

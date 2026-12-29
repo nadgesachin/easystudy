@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
 import { Icon } from './icons.jsx';
+import { errorText, useLang } from './lang.jsx';
 import { Sky } from './sky.jsx';
 
 /** Load data for a page. `reload` refreshes it without clearing the screen. */
@@ -24,10 +25,12 @@ export function useLoad(path) {
 export function Loading({ error, signIn }) {
   // The free server sleeps when nobody uses it, and an empty "Loading" for a minute looks broken.
   const [slow, setSlow] = useState(false);
+  const { lang, t } = useLang();
   useEffect(() => { const timer = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(timer); }, []);
   if (error?.status === 401 && signIn) return <main className="center"><Sky /><p>Please sign in.</p><Link className="btn primary" to={signIn}>Sign in</Link></main>;
   if (error?.code === 'change_password') return <main className="center"><Sky /><p>{error.message}.</p><Link className="btn primary" to="/staff">Choose a password</Link></main>;
-  return <main className="center"><Sky /><Notebook mood={error ? 'calm' : 'happy'} /><p role={error ? 'alert' : 'status'}>{error ? error.message : slow ? 'Waking up the portal. This can take up to a minute, please keep this page open…' : 'Loading…'}</p></main>;
+  return <main className="center"><Sky /><Notebook mood={error ? 'calm' : 'happy'} /><p role={error ? 'alert' : 'status'}>{error ? (lang === 'hi' ? errorText(error, t) : error.message) : slow ? t('पोर्टल शुरू हो रहा है। एक मिनट तक लग सकता है, इस पेज को खुला रखें…', 'Waking up the portal. This can take up to a minute, please keep this page open…') : t('खुल रहा है…', 'Loading…')}</p>
+    {error && error.status !== 403 && error.status !== 404 && <button type="button" className="btn primary" onClick={() => window.location.reload()}>{t('दोबारा कोशिश करें', 'Try again')}</button>}</main>;
 }
 
 /** Runs one action at a time and keeps its error message. */
@@ -114,6 +117,7 @@ export function StaffPage({ title, subtitle, back, nav = [], actions, children }
         <Dialog title="Account" onClose={() => setAccount(false)}>
           <div className="stack">
             <button type="button" className="btn outline" onClick={() => { setAccount(false); setChanging(true); }}>Change password</button>
+            <Link className="btn outline" to="/help?for=teacher">Help</Link>
             <button type="button" className="btn primary" onClick={signOut}>Sign out</button>
           </div>
         </Dialog>

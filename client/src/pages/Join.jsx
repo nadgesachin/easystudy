@@ -45,6 +45,7 @@ export function Join() {
               <li>{t('फ़ोन का PIN बच्चे को न बताएँ, नहीं तो वो भी साइन कर सकता है।', 'Do not share your phone PIN with your child, or they could sign too.')}</li>
             </ul>
             <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>{t('मैं इस बच्चे का पेरेंट या अभिभावक हूँ, और स्कूल को होमवर्क का रिकॉर्ड रखने की अनुमति देता/देती हूँ।', 'I am this child’s parent or guardian, and I allow the school to keep a homework record.')}</span></label>
+            <Link to="/privacy">{t('क्या-क्या रखा जाता है और कौन देखता है?', 'What is kept, and who sees it?')}</Link>
             <button type="button" className="btn primary big" disabled={!consent || action.busy} onClick={register}>{t('फेस / फिंगरप्रिंट रजिस्टर करें', 'Register face or fingerprint')}</button>
           </>
         )}

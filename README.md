@@ -38,9 +38,11 @@ To try the parent side on the same computer: sign in as teacher, open **Students
 4. At a parents' meeting, press **Print QR slips** and hand each parent their own slip, or show the QR codes one after another on the phone.
 5. On the smart panel open the portal, tap **This is a classroom screen**, and type the code it shows under **Settings** in the class on the teacher's phone. It then opens that class every day without a password and reaches nothing else.
 
-Every day the teacher gives the homework of all subjects in one form, and goes through **Daily check** in the morning. A child whose parent did not sign is shown as "Sign missing", never as "not done", and does not lower the class goal. **Signed in diary: several at once** takes in the paper diaries of children whose parents have no phone here.
+Every day the teacher gives the homework of all subjects in one form, can send it to the class WhatsApp group with one tap (the text names no child), and goes through **Daily check** in the morning. A child whose parent did not sign is shown as "Sign missing", never as "not done", and does not lower the class goal. **Signed in diary: several at once** takes in the paper diaries of children whose parents have no phone here.
 
 The classroom screen and the bot name only children who finished. For the rest they give a number; the names are in the daily check on the teacher's phone. A class teacher who wants the names on the screen turns them on under **Settings**.
+
+On a day without homework the class teacher presses **None that day**, and parents see that it was not forgotten.
 
 A mistake in the homework can be corrected while parents can still sign. Signs on the old text go, and those parents are asked to sign again. Subject teachers give and check only their own homework; children, parents and settings belong to the class teacher.
 
@@ -69,10 +71,27 @@ The school's **Today** page lists what needs the admin. **Report** prints one mo
 - Passkeys need HTTPS and are tied to the domain. Choose the final domain first; if it changes, every parent registers again.
 - Set `NODE_ENV=production`, `APP_ORIGIN` (not needed on Render) and `MONGODB_URI`. The sign-in and reminder keys are made on the first start and kept in the database. After `npm run setup`, `npm start --prefix server` serves the app and the API together.
 - `render.yaml` sets up one Render service that serves everything. Push this folder to a Git repository, choose **New > Blueprint** on Render and fill in the values it asks for. Any other host with Node 22 works too: `npm run build:deploy`, then `npm start`.
-- Use a new, separate database for easyStudy, with its own user, and turn on backups.
-- Render's free plan sleeps after 15 minutes without visitors. On that plan `.github/workflows/evening-reminder.yml` wakes it for the evening reminder: `PORTAL_URL` in that file must be the portal's address. GitHub can start it late, so the reminder may arrive after 7:30 PM.
+- Use a new, separate database for easyStudy, with its own user. MongoDB Atlas makes no backups of a free database, see **Backup** below.
+- Render's free plan sleeps after 15 minutes without visitors. From 6:30 AM to 10:30 PM India time the portal visits its own address every 10 minutes, so after the first visit of the day it stays on until night (`KEEP_AWAKE=off` stops this). That is about 500 of the 750 free hours a month, which all free services of a Render workspace share. It cannot wake itself: the first visitor does, or `.github/workflows/evening-reminder.yml`, where `PORTAL_URL` must be the portal's address. A paid plan never sleeps.
+- The app itself is kept on each phone (`client/public/sw.js`), so it opens at once and says that the portal is waking up. Homework and names are never kept there.
 - Do not load the dummy data on the real database: its passwords are public. On an empty database the first admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; change that password after the first sign-in. Another way: `npm run create-admin --prefix server -- you@school.example "Your Name"`.
 - A phone's PIN also passes the scan, so a child who knows it can sign. The lucky check and the teacher's own mark are there for this.
+
+## Backup
+
+The main admin finds **System** next to **Schools**: space in the database, the last evening reminder, whether the bot's chat is connected, and **Download a backup**. That is one file with everything, encrypted with a password chosen at that moment (AES-256-GCM). Without the password nobody can open it. The server's own keys are not in it. Download one every week.
+
+To put it back, point `MONGODB_URI` at a new, empty database and run:
+
+    BACKUP_PASSWORD='the password of the file' npm run restore --prefix server -- /path/to/easystudy-2026-12-30.backup
+
+It checks the whole file first and refuses a database that already has classes. Parents keep their phones as long as the address of the portal stays the same; staff sign in again, and parents turn the evening reminder on again.
+
+Main admin locked out? On the server set `ADMIN_RESET_PASSWORD` (`ADMIN_EMAIL` must be their address) and restart. It works once as a first password; then remove the value.
+
+## Privacy
+
+`/privacy` tells parents in Hindi and English what is kept and who sees it, and is linked where they register. There a parent can also take back their permission: their phones and reminders go at once, and the paper diary takes over. The school should read that page before the first parent registers. `/help` has short guides for parents, teachers and the school admin.
 
 ## Evening reminder
 
@@ -80,7 +99,7 @@ Parents turn it on from their homework page. At `REMINDER_TIME` (7:30 PM India t
 
 - It needs HTTPS. The portal makes the two `VAPID_` keys by itself in production; the demo uses temporary ones.
 - On iPhone the parent first adds easyStudy to the Home Screen.
-- The server must be running at that time. A free host that goes to sleep will miss it.
+- The server must be running at that time, see the free plan above.
 
 ## The panel bot
 
@@ -93,4 +112,4 @@ Copy Bhai reads who finished, praises, gives an activity from the teacher's list
 
 ## Not built yet
 
-SMS or WhatsApp, and photo of the notebook.
+SMS or WhatsApp messages to each parent, and photo of the notebook.

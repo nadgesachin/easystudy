@@ -84,7 +84,7 @@ admin.get('/schools/:id', async (req, res) => {
     ...(req.user.role === 'admin' && { login: { state: loginState(head), email: head?.email } }),
     id: school._id, name: school.name, code: school.code, block: school.block, today: now, nextDue, holidays,
     classes: rooms.map((r) => ({
-      id: r.id, grade: r.grade, section: r.section, name: className(r), ...numbers.get(r.id), ready: ready.some((x) => x.equals(r._id)),
+      id: r.id, grade: r.grade, section: r.section, name: className(r), ...numbers.get(r.id), ready: r.freeDays.includes(nextDue) || ready.some((x) => x.equals(r._id)),
       teacher: r.teacher ? { id: r.teacher.id, name: r.teacher.name, email: r.teacher.email } : null,
       subjects: r.subjects.map((s) => ({ name: s.name, teacherId: s.teacher })),
     })),
@@ -315,7 +315,7 @@ admin.get('/schools/:id/today', async (req, res) => {
       const w = week.get(r.id);
       return {
         id: r.id, name: className(r), teacher: r.teacher?.name ?? null, students: w.students, registered: numbers.get(r.id).registered,
-        ready: ready.some((x) => x.equals(r._id)), lastGiven: numbers.get(r.id).last,
+        ready: r.freeDays.includes(nextDue) || ready.some((x) => x.equals(r._id)), lastGiven: numbers.get(r.id).last,
         done: doneRate(w), signed: percent(w.signed, w.expected), checked: percent(w.checked, w.expected),
         waitingDoubts: w.waitingDoubts, load: loads[i], support: support(r._id),
       };

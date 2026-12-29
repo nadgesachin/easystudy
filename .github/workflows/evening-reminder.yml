@@ -1,11 +1,11 @@
-# Render's free plan sleeps when nobody visits. This wakes the portal in the evening,
-# and the portal then sends the reminders by itself. Not needed on a paid plan.
+# Render's free plan sleeps when nobody visits, and a sleeping portal sends no evening reminder. This wakes it.
+# Once awake, the portal keeps itself awake until 10:30 PM (server/src/awake.js), so one of these runs a day is enough.
+# There are many because GitHub starts them hours late or leaves some out. Not needed on a paid plan.
 # GitHub stops scheduled jobs after 60 days without a change in a public repository.
 name: Wake the portal for the evening reminder
 on:
   schedule:
-    - cron: '5 14 * * *' # 7:35 PM in India
-    - cron: '35 14 * * *' # 8:05 PM, in case the first run was late or failed
+    - cron: '17 1-15 * * *' # every hour from 6:47 AM to 8:47 PM in India
   workflow_dispatch:
 permissions: {}
 jobs:

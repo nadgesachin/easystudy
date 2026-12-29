@@ -1,7 +1,7 @@
 import { sendNotification } from 'web-push';
 import { config } from './config.js';
-import { Homework, Parent, SignOff, Student } from './models.js';
-import { isOpen, isSaturday, istTime, today } from './dates.js';
+import { Homework, Parent, SignOff, State, Student } from './models.js';
+import { clock, isOpen, isSaturday, istTime, today } from './dates.js';
 import { statusOf } from './status.js';
 
 export const reminderOn = () => Boolean(config.push.publicKey && config.push.privateKey);
@@ -100,6 +100,7 @@ export async function sendReminders() {
     const results = await Promise.all(parent.push.map((phone) => notify(parent._id, phone, kind)));
     if (results.some(Boolean)) sent += 1;
   }
+  if (sent) await State.updateOne({ _id: 'reminder' }, { $set: { at: clock.now(), value: { sent } } }, { upsert: true });
   return sent;
 }
 

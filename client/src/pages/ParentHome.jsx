@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { api } from '../api.js';
 import { canSpeak, hush, say } from '../bot/speech.js';
@@ -9,6 +9,7 @@ import { Icon } from '../icons.jsx';
 import { forgetPhone, Reminder } from '../Reminder.jsx';
 import { Kite, Sky } from '../sky.jsx';
 import { ErrorNote, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
+import { InstallCard } from '../install.jsx';
 import { Deck } from './Deck.jsx';
 import { KidView } from './KidView.jsx';
 
@@ -50,6 +51,7 @@ function ParentSignIn({ onDone }) {
           <p>{t('अपने फेस या फिंगरप्रिंट से खोलें।', 'Open with your face or fingerprint.')}</p>
           <ErrorNote>{error && errorText(error, t)}</ErrorNote>
           <button type="button" className="btn primary big" disabled={busy} onClick={signIn}>{t('खोलें', 'Open')}</button>
+          <p className="foot-links"><Link to="/help?for=parent">{t('मदद', 'Help')}</Link><Link to="/privacy">{t('प्राइवेसी', 'Privacy')}</Link></p>
           <small>{t('पहली बार? बच्चे की टीचर से QR कोड लें।', 'First time? Get a QR code from your child’s teacher.')}</small>
         </div>
       </main>
@@ -100,9 +102,11 @@ function Child({ child, reload }) {
                 </div>
                 <Deck key={day.dueOn} child={child} day={day} reload={refresh} />
               </>
-            ) : <section className="sheet empty"><Notebook /><h2>{t('आज कोई होमवर्क नहीं है', 'No homework today')}</h2><p>{t('टीचर के होमवर्क देते ही यहाँ दिखेगा।', 'It will show here as soon as the teacher gives it.')}</p></section>}
+            ) : <section className="sheet empty"><Notebook />{child.free.length ? <><h2>{t(`${dayName(child.free[0], lang)} के लिए कोई होमवर्क नहीं है`, `No homework for ${dayName(child.free[0])}`)}</h2><p>{t('टीचर ने बताया है। आज खेलने का दिन है!', 'The teacher said so. Time to play!')}</p></> : <><h2>{t('अभी कोई होमवर्क नहीं आया है', 'No homework here yet')}</h2><p>{t('टीचर के होमवर्क देते ही यहाँ दिखेगा।', 'It will show here as soon as the teacher gives it.')}</p></>}</section>}
             {progress && <button type="button" className="show-kid" onClick={() => setKid(true)}><Kite n={2} tail={false} /><span><b>{t('बच्चे को दिखाएँ', 'Show your child')}</b><small>{t('उनकी पतंगें और शाबाशी', 'Their kites and a well done')}</small></span></button>}
             <Reminder />
+            <InstallCard />
+            <p className="foot-links pill"><Link to="/help?for=parent">{t('मदद', 'Help')}</Link><Link to="/privacy">{t('प्राइवेसी', 'Privacy')}</Link></p>
           </>
         )}
         {tab === 'progress' && (

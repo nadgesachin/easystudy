@@ -36,6 +36,9 @@ export const School = model('School', new Schema({
 /** Keys the server made for itself, see setup.js. */
 export const Secret = model('Secret', new Schema({ _id: String, value: { type: Schema.Types.Mixed, required: true } }));
 
+/** Things the server remembers about itself, such as the last evening round. */
+export const State = model('State', new Schema({ _id: String, at: Date, value: Schema.Types.Mixed }));
+
 // admin: every school. school: the admin teacher of one school. teacher: their own classes.
 export const STAFF = ['admin', 'school', 'teacher'];
 
@@ -65,6 +68,8 @@ const classRoom = new Schema({
     reward: text(120, { default: DEFAULT_REWARD }),
   },
   activities: { type: [text(120)], default: () => [...DEFAULT_ACTIVITIES] },
+  // Days the teacher has said there is no homework for, so parents do not wonder.
+  freeDays: [String],
   // Off: the classroom screen says how many children have not finished, never who. The teacher sees the names on the phone.
   panelNames: { type: Boolean, default: false },
 }, { timestamps: true });

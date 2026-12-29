@@ -37,7 +37,7 @@ export function Reminder() {
   if (!info?.key || (!canPush && !isApple)) return null;
   const turnOn = () => run(async () => {
     if ((await Notification.requestPermission()) !== 'granted') { await load(); return; }
-    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.register('/sw.js'); // already there, except while developing
     const registration = await navigator.serviceWorker.ready;
     const old = await registration.pushManager.getSubscription();
     if (old) await old.unsubscribe(); // it may belong to an older key

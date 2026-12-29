@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { randomBytes, randomInt } from 'node:crypto';
 import { ClassRoom, Homework, LuckyCheck, Pairing, SignOff, STAFF } from '../models.js';
-import { bad, HttpError, id, need, notFound, ownClass, startSession, str } from '../http.js';
+import { bad, HttpError, id, need, notFound, ownClass, startSession, str, visitor } from '../http.js';
 import { addDays, isDay, isOpen, today } from '../dates.js';
 import { chatOn } from '../bot.js';
 import { doubtsOf } from '../doubts.js';
@@ -19,7 +19,7 @@ const person = (s) => ({ id: s._id, name: s.name, rollNo: s.rollNo });
 /* Connecting a classroom screen. It shows a code, the class teacher types it on their own phone,
    and no password is ever typed in front of the class. */
 
-const pairing = (limit) => rateLimit({ windowMs: 15 * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false });
+const pairing = (limit) => rateLimit({ windowMs: 15 * 60 * 1000, limit, keyGenerator: visitor, standardHeaders: true, legacyHeaders: false });
 
 panel.post('/panel/pair', pairing(60), async (_req, res) => {
   const secret = randomBytes(24).toString('base64url');

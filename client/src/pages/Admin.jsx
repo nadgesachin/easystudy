@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { readTeachers } from '../classList.js';
 import { saveLogins } from '../loginSheet.js';
@@ -59,7 +59,11 @@ function SchoolLogins({ schools, onClose, onChange }) {
 
 const ago = (day) => (day ? dayName(day).replace(/^\w+, /, '') : 'Never');
 
+/** The two pages of the main admin. */
+export const mainNav = (active, navigate) => [['schools', 'Schools', 'schools'], ['system', 'System', 'settings']].map(([key, name, icon]) => ({ key, name, icon, active: key === active, onOpen: () => navigate(`/${key}`) }));
+
 export function SchoolList() {
+  const navigate = useNavigate();
   const { data, error, reload } = useLoad('/admin/schools');
   const [search, setSearch] = useState('');
   const [show, setShow] = useState('all');
@@ -77,7 +81,7 @@ export function SchoolList() {
   return (
     <StaffPage
       title="Schools" subtitle="Which schools use the portal, and who needs help"
-      nav={[{ key: 'schools', name: 'Schools', icon: 'schools', active: true, onOpen: () => {} }]}
+      nav={mainNav('schools', navigate)}
       actions={<>
         <button type="button" className="btn outline" disabled={sync.busy} onClick={() => sync.run(async () => { await api.post('/admin/schools/sync'); await reload(); })}>{sync.busy ? 'Updating…' : 'Update school list'}</button>
         <button type="button" className="btn outline" onClick={() => setDialog('school')}>Add school</button>

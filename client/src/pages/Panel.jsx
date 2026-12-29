@@ -52,6 +52,14 @@ export function Panel({ device = null }) {
     return () => clearInterval(timer);
   }, [reload]);
   useEffect(() => hush, []);
+  // The screen of a panel or tablet must not go dark in the middle of the lesson.
+  useEffect(() => {
+    let lock = null;
+    const hold = async () => { try { if (document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen'); } catch { /* low battery, or not allowed */ } };
+    hold();
+    document.addEventListener('visibilitychange', hold);
+    return () => { document.removeEventListener('visibilitychange', hold); lock?.release(); };
+  }, []);
   useEffect(() => () => ear?.stop(), [ear]);
   // A new day or voice starts clean.
   useEffect(() => { quiet(); setSaid(null); setScene('kites'); given.current.clear(); }, [data?.day, voice]);

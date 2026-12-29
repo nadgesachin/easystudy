@@ -75,7 +75,7 @@ classes.get('/classes/:id', async (req, res) => {
     goal, activities: room.activities, panelNames: Boolean(room.panelNames), load,
     alerts: alerts.missed, silent: alerts.unsigned.map((a) => ({ ...a, phone: phones.some((p) => p.equals(a.student.id)) })),
     students: students.length, registered: students.filter((s) => phones.some((p) => p.equals(s))).length,
-    panels: room.panels.length, given, toCheck: checkDay ? await leftToCheck(room, checkDay, req.user) : null,
+    panels: room.panels.length, given, free: !given && room.freeDays.includes(nextDue), toCheck: checkDay ? await leftToCheck(room, checkDay, req.user) : null,
   });
 });
 
@@ -89,6 +89,18 @@ classes.put('/classes/:id/settings', async (req, res) => {
   room.goal = { target, reward: str(req.body.reward, 'Reward', { max: 120 }) };
   room.activities = activities;
   if (req.body.panelNames !== undefined) room.panelNames = req.body.panelNames === true;
+  await room.save();
+  res.json({ ok: true });
+});
+
+/** "No homework for this day", so that parents see it was not forgotten. Homework given later takes it back. */
+classes.put('/classes/:id/free', async (req, res) => {
+  const room = await managedClass(req, req.params.id);
+  const { day, free } = req.body;
+  if (!isDay(day) || !isOpen(day)) throw bad('Choose a coming day');
+  if (free && await Homework.exists({ classroom: room._id, dueOn: day })) throw bad('This day already has homework', 'has_homework');
+  // Past days are of no use to anybody.
+  room.freeDays = [...new Set([...room.freeDays.filter((d) => d !== day && d >= today()), ...(free ? [day] : [])])];
   await room.save();
   res.json({ ok: true });
 });
@@ -315,6 +327,7 @@ classes.post('/classes/:id/homework', upload.single('file'), async (req, res) =>
     fields.file = file._id;
   }
   const homework = await Homework.create(fields);
+  await ClassRoom.updateOne({ _id: room._id }, { $pull: { freeDays: dueOn } });
   res.status(201).json({ id: homework.id });
 });
 

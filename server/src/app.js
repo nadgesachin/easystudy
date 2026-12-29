@@ -5,13 +5,14 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { config } from './config.js';
-import { HttpError, loadSession } from './http.js';
+import { HttpError, loadSession, visitor } from './http.js';
 import { auth } from './routes/auth.js';
 import { admin } from './routes/admin.js';
 import { classes } from './routes/classes.js';
 import { parents } from './routes/parents.js';
 import { panel } from './routes/panel.js';
 import { bot } from './routes/bot.js';
+import { system } from './routes/system.js';
 import { support } from './routes/support.js';
 
 export function createApp() {
@@ -25,13 +26,18 @@ export function createApp() {
 
   const api = express.Router();
   api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  api.use('/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false }));
-  api.use('/auth/password', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
   api.use((req, _res, next) => { req.body ??= {}; next(); });
+  const slowDown = (limit, keyGenerator, more) => rateLimit({ windowMs: 15 * 60 * 1000, limit, keyGenerator, standardHeaders: true, legacyHeaders: false, message: { code: 'too_many', message: 'Too many tries. Please wait 15 minutes.' }, ...more });
+  // A whole staff room shares one address, so wrong passwords are counted per login, and per address only far higher.
+  const login = (req) => `${visitor(req)} ${String(req.body.email).trim().toLowerCase().slice(0, 160)}`;
+  api.use('/auth/login', slowDown(200, visitor, { skipSuccessfulRequests: true }), slowDown(10, login, { skipSuccessfulRequests: true }));
+  api.use('/auth/password', slowDown(60, visitor));
+  api.use('/system/backup', slowDown(10, visitor));
   api.use(loadSession);
   api.get('/health', (_req, res) => res.json({ ok: true }));
   api.use('/auth', auth);
   api.use('/admin', admin);
+  api.use('/system', system);
   // Parents first: these routes check access one by one, the teacher router checks at its door.
   api.use(parents);
   api.use(panel);

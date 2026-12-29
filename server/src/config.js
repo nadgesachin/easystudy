@@ -25,6 +25,15 @@ export const config = {
   rpId: process.env.RP_ID || new URL(origin).hostname,
   // Sign-off for a day closes at this time (India time) on the due date.
   cutoff: process.env.SIGNOFF_CUTOFF || '08:00',
+  // On a host that sleeps without visitors, the portal visits itself in these hours (India time). KEEP_AWAKE=off stops it.
+  awake: {
+    url: process.env.KEEP_AWAKE === 'off' || process.env.DEMO ? '' : process.env.RENDER_EXTERNAL_URL || '',
+    from: '06:30', to: '22:30',
+  },
+  // Space in the database, for the System page. MongoDB Atlas gives 512 MB for free.
+  databaseMb: Number(process.env.DATABASE_MB || 512),
+  // For a main admin who is locked out: signs ADMIN_EMAIL in once with this, see setup.js.
+  adminReset: process.env.ADMIN_RESET_PASSWORD || '',
   firstAdmin: { email: process.env.ADMIN_EMAIL || '', password: process.env.ADMIN_PASSWORD || '' },
   inviteDays: 7,
   // Parents who have not signed get one message a day in this window (India time).

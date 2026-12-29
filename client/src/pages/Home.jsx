@@ -19,6 +19,7 @@ export function Home() {
           <Link className="btn outline big" to="/staff">I am a teacher</Link>
           <Link className="btn outline big" to="/admin">Admin login</Link>
           <Link className="quiet-link" to="/panel">This is a classroom screen</Link>
+          <p className="foot-links"><Link to="/help">How it works</Link><Link to="/privacy">Privacy</Link></p>
         </div>
       </main>
     </div>

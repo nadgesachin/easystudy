@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import { generateVAPIDKeys } from 'web-push';
 import { randomBytes } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { newPassword } from './http.js';
-import { ClassRoom, DEFAULT_ACTIVITIES, DEFAULT_REWARD, OLD_ACTIVITIES, OLD_REWARD, School, Secret, User } from './models.js';
+import { ClassRoom, DEFAULT_ACTIVITIES, DEFAULT_REWARD, OLD_ACTIVITIES, OLD_REWARD, School, Secret, State, User } from './models.js';
 import { syncSchools } from './schools/source.js';
 
 export async function connect() {
@@ -25,6 +26,19 @@ async function keep(name, make) {
   return (await Secret.findById(name).lean()).value;
 }
 
+/** ADMIN_RESET_PASSWORD gives a locked-out main admin one new password. Later starts with the same value change nothing. */
+async function resetAdmin() {
+  const { email } = config.firstAdmin;
+  if (!config.adminReset || !email) return;
+  const before = await State.findById('admin-reset').lean();
+  if (before && await bcrypt.compare(config.adminReset, before.value.used)) return;
+  const passwordHash = await newPassword(config.adminReset);
+  const { matchedCount } = await User.updateOne({ email: email.toLowerCase(), role: 'admin' }, { $set: { passwordHash, mustChangePassword: true } });
+  if (!matchedCount) return console.log('ADMIN_RESET_PASSWORD: no main admin has the address in ADMIN_EMAIL');
+  await State.updateOne({ _id: 'admin-reset' }, { $set: { at: new Date(), value: { used: passwordHash } } }, { upsert: true });
+  console.log('The main admin has the password from ADMIN_RESET_PASSWORD. Remove that value now.');
+}
+
 /** On an empty database: the first admin, from ADMIN_EMAIL and ADMIN_PASSWORD, and the school list. */
 export async function firstStart() {
   await loadSecrets();
@@ -39,5 +53,6 @@ export async function firstStart() {
       console.log('First admin created from ADMIN_EMAIL');
     } else console.log('There is no admin yet: set ADMIN_EMAIL and ADMIN_PASSWORD, or run create-admin');
   }
+  await resetAdmin();
   if (!await School.exists({})) await syncSchools().catch(() => syncSchools({ builtIn: true }));
 }

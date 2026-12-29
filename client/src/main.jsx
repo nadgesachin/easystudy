@@ -13,6 +13,7 @@ import './css/parent.css';
 import './css/staff.css';
 import './css/panel.css';
 import './css/admin.css';
+import './css/info.css';
 import { LangProvider } from './lang.jsx';
 import { Home, StaffHome } from './pages/Home.jsx';
 import { SchoolList, SchoolPage } from './pages/Admin.jsx';
@@ -24,6 +25,10 @@ import { Slips } from './pages/Slips.jsx';
 import { Panel } from './pages/Panel.jsx';
 import { ParentHome } from './pages/ParentHome.jsx';
 import { Join } from './pages/Join.jsx';
+import { Help } from './pages/Help.jsx';
+import { Privacy } from './pages/Privacy.jsx';
+import { System } from './pages/System.jsx';
+import './install.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -37,6 +42,9 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin" element={<StaffHome admin />} />
           <Route path="/schools" element={<SchoolList />} />
           <Route path="/schools/:id" element={<SchoolPage />} />
+          <Route path="/system" element={<System />} />
+          <Route path="/help" element={<Help />} />
+          <Route path="/privacy" element={<Privacy />} />
           <Route path="/class/:id" element={<ClassPage />} />
           <Route path="/class/:id/child/:studentId" element={<ChildPage />} />
           <Route path="/homework/:id" element={<HomeworkPage />} />

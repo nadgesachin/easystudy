@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { ipKeyGenerator } from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { config } from './config.js';
@@ -36,6 +37,12 @@ export async function newPassword(value) {
   if (Buffer.byteLength(password) > 72) throw bad('Password is too long');
   return bcrypt.hash(password, 10);
 }
+
+/**
+ * Whose limit to count. Render puts Cloudflare in front, which writes the visitor's own address into this header;
+ * without it everybody would seem to come from Cloudflare and share one limit.
+ */
+export const visitor = (req) => ipKeyGenerator((process.env.RENDER && req.get('cf-connecting-ip')) || req.ip);
 
 export const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 

@@ -112,6 +112,7 @@ function HomeworkTab({ room, reloadRoom, openTab }) {
       <aside>
         <Goal goal={room.goal} />
         <Load load={room.load} />
+        {room.manages && room.students > 0 && <Link className="report-link" to={`/class/${room.id}/report`}><Icon name="report" /><span><b>Month report</b><small>Every child and every day, to print</small></span><Icon name="next" /></Link>}
         {room.manages && <div className="box">
           <h2>Who needs help</h2>
           {room.alerts.length ? (

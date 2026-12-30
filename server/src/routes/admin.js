@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Access, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, PagePhoto, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
 import { bad, handoutPassword, HttpError, id, isObject, LOGIN_DOMAIN, need, newPassword, notFound, ownClass, str } from '../http.js';
-import { addDays, clock, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
+import { addDays, clock, isDay, isOpen, monthDays, nextSchoolDay, today } from '../dates.js';
 import { beforeJoining, className, statusOf } from '../status.js';
 import { noteChange } from '../changes.js';
 import { accessView } from '../access.js';
@@ -329,9 +329,9 @@ admin.get('/schools/:id/today', async (req, res) => {
 admin.get('/schools/:id/report', async (req, res) => {
   const school = await ownSchool(req, req.params.id);
   const month = req.query.month ?? today().slice(0, 7);
-  const from = `${month}-01`;
-  if (typeof month !== 'string' || !isDay(from)) throw bad('Month is not valid');
-  const to = addDays(addDays(from, 31).slice(0, 8) + '01', -1);
+  const range = monthDays(month);
+  if (!range) throw bad('Month is not valid');
+  const { from, to } = range;
   const rooms = await ClassRoom.find({ school: school._id }).sort('grade section').populate('teacher', 'name');
   const [result, closed] = await Promise.all([
     classResults(rooms, from, to),

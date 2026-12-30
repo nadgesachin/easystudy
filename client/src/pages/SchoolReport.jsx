@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { timeText } from '../lang.jsx';
+import { MonthHead } from '../month.jsx';
 import { Loading, useLoad } from '../ui.jsx';
 
-const monthName = (month) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const share = (value) => (value === null ? '–' : `${value}%`);
 
 /** One page for the monthly meeting. Counts only, no child's name. */
@@ -14,7 +14,7 @@ export function SchoolReport({ id, today }) {
   return (
     <>
       <section className="card stack report">
-        <div className="row between"><h2>{monthName(month)}</h2><div className="row no-print"><input className="month" type="month" aria-label="Month" max={today.slice(0, 7)} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /><button type="button" className="btn primary" disabled={!data} onClick={() => window.print()}>Print or save as PDF</button></div></div>
+        <MonthHead month={month} setMonth={setMonth} max={today.slice(0, 7)} ready={Boolean(data)} />
         {!data ? <Loading error={error} /> : (
           <>
             <p>{data.school}</p>

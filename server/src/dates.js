@@ -31,6 +31,12 @@ export function nextSchoolDay(day, holidays = []) {
 
 export const weekStart = (day) => addDays(day, -((weekday(day) + 6) % 7)); // Monday
 
+/** First and last day of a month written as YYYY-MM, or null if it is not one. */
+export function monthDays(month) {
+  const from = `${month}-01`;
+  return typeof month === 'string' && isDay(from) ? { from, to: addDays(`${addDays(from, 31).slice(0, 8)}01`, -1) } : null;
+}
+
 export const closesAt = (dueOn) => new Date(`${dueOn}T${config.cutoff}:00+05:30`);
 
 export const isOpen = (dueOn) => clock.now() < closesAt(dueOn);

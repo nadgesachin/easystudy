@@ -39,6 +39,7 @@ const GUIDES = {
       [same('I made a mistake in the homework'), same('Open the homework and correct it. If parents have already signed, they are asked to look and sign once more.')],
       [same('There is no homework tomorrow'), same('Press “None that day” on your class page. Parents then see that you said so, and nobody waits.')],
       [same('How do I connect the smart screen?'), same('Open the portal on the screen, tap “This is a classroom screen”, and type its code under Settings on your phone. You do this once.')],
+      [same('What do I take to the parents’ meeting?'), same('On your class page open Month report. It shows every child and every homework day like a register, and prints on one sheet. Show each family only their own child: tap the name.')],
       [same('I forgot my password'), same('Ask the admin teacher of your school for a new one.')],
     ],
   },

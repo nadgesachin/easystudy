@@ -25,6 +25,7 @@ const SchoolPage = page(() => import('./pages/Admin.jsx'), 'SchoolPage');
 const System = page(() => import('./pages/System.jsx'), 'System');
 const ClassPage = page(() => import('./pages/ClassPage.jsx'), 'ClassPage');
 const ChildPage = page(() => import('./pages/ChildPage.jsx'), 'ChildPage');
+const ClassReport = page(() => import('./pages/ClassReport.jsx'), 'ClassReport');
 const HomeworkPage = page(() => import('./pages/HomeworkPage.jsx'), 'HomeworkPage');
 const PanelDevice = page(() => import('./pages/PanelDevice.jsx'), 'PanelDevice');
 const Panel = page(() => import('./pages/Panel.jsx'), 'Panel');
@@ -79,6 +80,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/class/:id" element={<ClassPage />} />
           <Route path="/class/:id/child/:studentId" element={<ChildPage />} />
+          <Route path="/class/:id/report" element={<ClassReport />} />
           <Route path="/homework/:id" element={<HomeworkPage />} />
           <Route path="/panel" element={<PanelDevice />} />
           <Route path="/panel/:id" element={<Panel />} />

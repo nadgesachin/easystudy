@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 
 /** The first part of an address and the pages behind it. */
 const PAGES = {
-  parent: ['ParentHome'], join: ['Join'], class: ['ClassPage', 'ChildPage'], homework: ['HomeworkPage'], schools: ['Admin'],
+  parent: ['ParentHome'], join: ['Join'], class: ['ClassPage', 'ChildPage', 'ClassReport'], homework: ['HomeworkPage'], schools: ['Admin'],
   system: ['System'], slips: ['Slips'], panel: ['PanelDevice'], help: ['Help'], privacy: ['Privacy'],
 };
 

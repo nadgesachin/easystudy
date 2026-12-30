@@ -8,7 +8,8 @@ import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Notice, PagePhoto
 import { bad, classFilter, HttpError, id, isObject, managedClass, managesClass, need, notFound, ownClass, str } from '../http.js';
 import { tellParents } from '../reminder.js';
 import { seesPhotos } from './photos.js';
-import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
+import { addDays, closesAt, isDay, isOpen, monthDays, nextSchoolDay, today } from '../dates.js';
+import { monthReport } from '../report.js';
 import { weekLoad } from '../load.js';
 import { noteChange } from '../changes.js';
 import { noteAccess } from '../access.js';
@@ -94,6 +95,16 @@ classes.put('/classes/:id/settings', async (req, res) => {
   if (req.body.photos !== undefined) room.photos = req.body.photos === true;
   await room.save();
   res.json({ ok: true });
+});
+
+/** One month of the class, child by child, for the teacher's register and the parents' meeting. */
+classes.get('/classes/:id/report', async (req, res) => {
+  const room = await managedClass(req, req.params.id);
+  const month = req.query.month ?? today().slice(0, 7);
+  const range = monthDays(month);
+  if (!range) throw bad('Month is not valid');
+  await noteAccess(req.user, `Opened the month report of class ${className(room)}`, room.school);
+  res.json({ month, today: today(), className: className(room), school: room.school.name, ...await monthReport(room._id, range) });
 });
 
 /** "No homework for this day", so that parents see it was not forgotten. Homework given later takes it back. */

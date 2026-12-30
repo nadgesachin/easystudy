@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
@@ -15,6 +16,7 @@ import { panel } from './routes/panel.js';
 import { bot } from './routes/bot.js';
 import { system } from './routes/system.js';
 import { support } from './routes/support.js';
+import { web } from './web.js';
 
 export function createApp() {
   const app = express();
@@ -24,6 +26,7 @@ export function createApp() {
   }));
   // The classroom screen listens; nothing here ever needs the camera or the place.
   app.use((_req, res, next) => { res.set('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)'); next(); });
+  app.use(compression());
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -55,10 +58,7 @@ export function createApp() {
 
   // After "npm run build", one server gives both the app and the API.
   const dist = fileURLToPath(new URL('../../client/dist', import.meta.url));
-  if (existsSync(dist)) {
-    app.use(express.static(dist));
-    app.get('/{*path}', (_req, res) => res.sendFile('index.html', { root: dist }));
-  }
+  if (existsSync(dist)) app.use(web(dist));
 
   app.use((err, _req, res, _next) => {
     let { status, code, message } = err;

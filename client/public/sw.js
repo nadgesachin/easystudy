@@ -5,30 +5,46 @@ const APP = 'app-v1';
 const isPage = (text) => text.includes('id="root"');
 const isOwnFile = (res) => res.ok && !(res.headers.get('content-type') ?? '').includes('text/html');
 
-/** Gets the newest page. It replaces the kept one only when all of its files are here too. */
-async function refresh() {
+const pageOf = (url) => new URL(url).pathname.split('/')[1];
+
+/**
+ * Gets the newest version. It replaces the kept one only when its files are here too: the common ones, and those of
+ * every page this phone uses. `opening` is the address being opened now.
+ */
+async function refresh(opening) {
   const res = await fetch('/', { cache: 'no-cache' });
   const html = await res.text();
   // A host that is waking up may answer with a waiting page of its own.
   if (!res.ok || !isPage(html)) return;
   const cache = await caches.open(APP);
   const old = await (await cache.match('/'))?.text();
-  if (old === html) return;
-  const files = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))];
-  for (const file of files) {
-    if (await cache.match(file)) continue;
+  const before = await (await cache.match('/files.json'))?.json();
+  const kept = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
+  const isKept = (page) => before?.pages[page]?.every((file) => kept.has(file));
+  const page = opening && pageOf(opening);
+  if (old === html && before && (!before.pages[page] || isKept(page))) return;
+  const list = await fetch('/files.json', { cache: 'no-cache' });
+  if (!isOwnFile(list)) return;
+  const { all, pages } = await list.json();
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const open = new Set([page, ...windows.map((w) => pageOf(w.url))]);
+  const used = Object.keys(pages).filter((p) => open.has(p) || isKept(p));
+  const common = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  for (const file of new Set([...common, ...used.flatMap((p) => pages[p])])) {
+    if (kept.has(file)) continue;
     const answer = await fetch(file);
     if (!isOwnFile(answer)) return;
     await cache.put(file, answer);
   }
+  await cache.put('/files.json', new Response(JSON.stringify({ all, pages }), { headers: { 'Content-Type': 'application/json' } }));
   await cache.put('/', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...headersOf(res) } }));
-  for (const request of await cache.keys()) {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith('/assets/') && !files.includes(pathname)) await cache.delete(request);
-  }
+  // The page that is open now may still be of the version before, so that one stays until the next change.
+  if (old === html) return;
+  const keep = new Set([...all, ...(before?.all ?? [])]);
+  for (const file of kept) if (file.startsWith('/assets/') && !keep.has(file)) await cache.delete(file);
 }
 /** The kept page keeps the protection the server gave it. */
-const headersOf = (res) => Object.fromEntries(['content-security-policy', 'referrer-policy', 'x-content-type-options', 'x-frame-options'].filter((h) => res.headers.has(h)).map((h) => [h, res.headers.get(h)]));
+const headersOf = (res) => Object.fromEntries(['content-security-policy', 'referrer-policy', 'x-content-type-options', 'x-frame-options', 'permissions-policy'].filter((h) => res.headers.has(h)).map((h) => [h, res.headers.get(h)]));
 
 self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(refresh().catch(() => {})); });
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -40,7 +56,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       const kept = await (await caches.open(APP)).match('/');
-      const newest = refresh().catch(() => {});
+      const newest = refresh(request.url).catch(() => {});
       if (!kept) return fetch(request);
       event.waitUntil(newest);
       return kept;

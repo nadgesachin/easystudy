@@ -4,11 +4,11 @@
   --ink: #17324d; --quiet: #45647c; --cover: #0b6fc2; --cover-deep: #0a5ea6; --sky: #35b6ff; --leaf: #23862f;
   --rule: #cfe3f0; --soft: #e9f6fd; --margin: #ff5470; --yellow: #ffcf24;
   --good: #1b7228; --good-bg: #daf5d2; --bad: #b8213f; --bad-bg: #ffe1e6; --wait: #7a5200; --wait-bg: #fff0c2;
-  --display: 'Fredoka Variable', 'Baloo 2', 'Mukta', sans-serif; --press: inset 0 -5px 0 rgb(23 50 77 / .2);
+  --display: 'Fredoka Variable', 'Baloo 2', system-ui, sans-serif; --press: inset 0 -5px 0 rgb(23 50 77 / .2);
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; }
-body { margin: 0; background: var(--soft); color: var(--ink); font: 17px/1.5 'Fredoka Variable', 'Mukta', system-ui, sans-serif; }
+body { margin: 0; background: var(--soft); color: var(--ink); font: 17px/1.5 'Fredoka Variable', system-ui, sans-serif; }
 h1, h2, h3 { font-family: var(--display); line-height: 1.2; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(28px, 4vw, 38px); } h2 { font-size: 23px; font-weight: 700; } h3 { font-size: 19px; font-weight: 600; }
 p { margin: 0; overflow-wrap: anywhere; } small { font-size: 15px; color: var(--quiet); }
@@ -34,7 +34,7 @@ input:not([type=checkbox]), select, textarea { width: 100%; min-height: 46px; pa
 input:focus, select:focus, textarea:focus { border-color: var(--cover); }
 .error { padding: 10px 14px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); font-weight: 600; }
 .hint { padding: 8px 14px; border-radius: 10px; background: var(--wait-bg); color: var(--wait); }
-.tag { display: inline-block; padding: 1px 10px; border-radius: 99px; font: 500 15px/1.6 'Fredoka Variable', 'Mukta', sans-serif; white-space: nowrap; background: var(--soft); }
+.tag { display: inline-block; padding: 1px 10px; border-radius: 99px; font: 500 15px/1.6 'Fredoka Variable', system-ui, sans-serif; white-space: nowrap; background: var(--soft); }
 .tag.done { background: var(--good-bg); color: var(--good); } .tag.not_done { background: var(--bad-bg); color: var(--bad); }
 .tag.unsigned { background: var(--wait-bg); color: var(--wait); } .tag.open { background: var(--cover); color: #fff; }
 

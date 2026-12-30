@@ -43,6 +43,7 @@ const PAPER = ['#ffcf33', '#ff8a5c', '#5ad1a0', '#8fa2ff', '#ffffff', '#f77fb0']
 /** Paper bits, once. Decoration only. */
 export function Confetti({ pieces = 44 }) {
   if (still()) return null;
+  if (document.documentElement.classList.contains('light-phone')) pieces = Math.min(pieces, 18);
   return (
     <div className="confetti" aria-hidden="true">{Array.from({ length: pieces }, (_, i) => (
       <i key={i} style={{ '--x': `${(i * 61.8) % 100}%`, '--drift': `${((i * 37) % 21) - 10}vw`, '--turn': `${360 + ((i * 97) % 540)}deg`, '--wait': `${(i % 11) * 60}ms`, '--time': `${1900 + ((i * 53) % 1100)}ms`, background: PAPER[i % PAPER.length] }} />

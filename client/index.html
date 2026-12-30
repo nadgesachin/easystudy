@@ -8,9 +8,16 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>easyStudy</title>
+    <style>
+      /* Seen for the first seconds on a slow line, before any other file is here. */
+      .first { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: linear-gradient(#0f78d1, #35b6ff 46%, #c9f1ff); color: #fff; font: 600 30px/1.2 system-ui, sans-serif; }
+      .first svg { width: 92px; animation: first 2s ease-in-out infinite alternate; }
+      @keyframes first { from { transform: translateY(6px) rotate(-6deg); } to { transform: translateY(-8px) rotate(6deg); } }
+      @media (prefers-reduced-motion: reduce) { .first svg { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="first" role="status"><svg viewBox="-52 -62 104 128" aria-hidden="true"><path d="M0-58L48 0 0 62-48 0z" fill="#ff5470" /><path d="M0-58L48 0 0 0zM0 62L-48 0 0 0z" fill="#ffd23f" /></svg>easyStudy</div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

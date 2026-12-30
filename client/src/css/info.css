@@ -1,5 +1,5 @@
 /* Help, privacy and the System page. */
-.foot-links { display: flex; justify-content: center; gap: 22px; } .foot-links a { min-height: 34px; display: inline-flex; align-items: center; }
+.foot-links { display: flex; justify-content: center; gap: 22px; } .foot-links a { min-height: 44px; padding: 0 8px; display: inline-flex; align-items: center; }
 .info h1 { color: #fff; text-align: center; } .info .sheet { display: grid; gap: 12px; }
 .guide { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .guide li { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 16px; padding: 18px 22px 18px 14px; border-radius: 30px; background: #fff; animation: rise .5s calc(var(--i) * 110ms) var(--calm) both; } .guide h2 { font-size: 21px; }
 .guide-kite { position: relative; animation: bob 4s calc(var(--i) * -900ms) ease-in-out infinite; } .guide-kite b { position: absolute; left: 50%; top: 50%; display: grid; place-content: center; width: 32px; height: 32px; margin: -16px; border-radius: 50%; background: #fff; font: 700 19px/1 var(--display); }

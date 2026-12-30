@@ -35,3 +35,8 @@ body { background: var(--soft); }
 @media print { .sky, .top { display: none; } .page-head { color: var(--ink); } }
 .check small { display: block; margin-top: 4px; }
 .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 12px 0 18px; }
+/* Big enough for a thumb. */
+@media (max-width: 860px) {
+  .btn.small { min-height: 44px; } .ruled li > a, .people td > a { min-height: 44px; align-items: center; } .people td > a { display: inline-flex; } .subjects button { min-height: 44px; padding-inline: 14px; }
+}
+@media (max-width: 350px) { .top nav button { font-size: 12px; } }

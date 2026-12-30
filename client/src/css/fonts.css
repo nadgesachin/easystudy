@@ -1,0 +1,12 @@
+/* Only what the pages really show. Hindi headings have their own letters; longer Hindi text uses the letters
+   every phone already has, which saves about 270 KB, or 4 seconds on a slow line. */
+@font-face {
+  font-family: 'Fredoka Variable'; font-weight: 300 700; font-display: swap;
+  src: url(@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Baloo 2'; font-weight: 500 800; font-display: swap;
+  src: url(@fontsource/baloo-2/files/baloo-2-devanagari-600-normal.woff2) format('woff2');
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B09;
+}

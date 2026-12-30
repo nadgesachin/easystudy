@@ -4,9 +4,10 @@ import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config.js';
-import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Notice, Pairing, Parent, RELATIONS, School, SignOff, STAFF, Student, SupportCase } from '../models.js';
+import { ClassRoom, Homework, HomeworkFile, LuckyCheck, MARKS, Notice, PagePhoto, Pairing, Parent, photoEnd, RELATIONS, School, SignOff, STAFF, Student, SupportCase } from '../models.js';
 import { bad, classFilter, HttpError, id, isObject, managedClass, managesClass, need, notFound, ownClass, str } from '../http.js';
 import { tellParents } from '../reminder.js';
+import { seesPhotos } from './photos.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { weekLoad } from '../load.js';
 import { noteChange } from '../changes.js';
@@ -73,7 +74,7 @@ classes.get('/classes/:id', async (req, res) => {
   res.json({
     id: room.id, name: className(room), school: room.school.name, manages, subjects: [...new Set(mine)],
     today: now, nextDue, holidays, cutoff: config.cutoff,
-    goal, activities: room.activities, panelNames: Boolean(room.panelNames), load,
+    goal, activities: room.activities, panelNames: Boolean(room.panelNames), photos: Boolean(room.photos), load,
     alerts: alerts.missed, silent: alerts.unsigned.map((a) => ({ ...a, phone: phones.some((p) => p.equals(a.student.id)) })),
     students: students.length, registered: students.filter((s) => phones.some((p) => p.equals(s))).length,
     panels: room.panels.length, given, free: !given && room.freeDays.includes(nextDue), toCheck: checkDay ? await leftToCheck(room, checkDay, req.user) : null,
@@ -90,6 +91,7 @@ classes.put('/classes/:id/settings', async (req, res) => {
   room.goal = { target, reward: str(req.body.reward, 'Reward', { max: 120 }) };
   room.activities = activities;
   if (req.body.panelNames !== undefined) room.panelNames = req.body.panelNames === true;
+  if (req.body.photos !== undefined) room.photos = req.body.photos === true;
   await room.save();
   res.json({ ok: true });
 });
@@ -207,6 +209,8 @@ classes.put('/students/:id/class', async (req, res) => {
   await student.save();
   await SupportCase.updateMany({ student: student._id, outcome: null }, { $set: { classroom: to._id } });
   await LuckyCheck.updateMany({ classroom: from._id }, { $pull: { picks: { student: student._id } } });
+  // The next class has other teachers, and the photos were meant for these.
+  await PagePhoto.deleteMany({ student: student._id });
   // Messages about this child must not stay behind with a class that no longer has them.
   await Notice.updateMany({ student: student._id }, { $set: { classroom: to._id } });
   await noteChange(req, to.school, `Moved a child from ${className(from)} to ${className(to)}, roll number ${student.rollNo}`);
@@ -217,6 +221,7 @@ classes.put('/students/:id/class', async (req, res) => {
 async function unlinkParents(studentId, parentId) {
   const parents = await Parent.find({ students: studentId, ...(parentId && { _id: parentId }) }).select('_id');
   const ids = parents.map((p) => p._id);
+  await PagePhoto.deleteMany({ student: studentId, parent: { $in: ids } });
   await Parent.updateMany({ _id: { $in: ids } }, { $pull: { students: studentId } });
   await Parent.deleteMany({ _id: { $in: ids }, students: { $size: 0 } });
   return ids.length;
@@ -229,6 +234,7 @@ classes.delete('/students/:id', async (req, res) => {
   await LuckyCheck.updateMany({ 'picks.student': student._id }, { $pull: { picks: { student: student._id } } });
   await SupportCase.deleteMany({ student: student._id });
   await Notice.deleteMany({ student: student._id });
+  await PagePhoto.deleteMany({ student: student._id });
   await unlinkParents(student._id);
   await Student.deleteOne({ _id: student._id });
   // The name goes too, so the list of changes does not keep it.
@@ -300,6 +306,7 @@ classes.post('/classes/:id/invites', async (req, res) => {
 classes.delete('/parents/:id/passkeys', async (req, res) => {
   const parent = await ownParent(req, req.params.id);
   await Parent.updateOne({ _id: parent._id }, { $set: { passkeys: [], push: [] } });
+  await PagePhoto.deleteMany({ parent: parent._id });
   // Every class of this parent sees it: the first step of somebody else signing in their place.
   const children = await Student.find({ _id: { $in: parent.students.map((s) => s._id) } }).populate('classroom', 'grade section school').lean();
   for (const c of children) await noteChange(req, c.classroom.school, `Removed the phone of a parent of roll number ${c.rollNo}, class ${className(c.classroom)}`);
@@ -397,6 +404,7 @@ classes.delete('/homework/:id', async (req, res) => {
   const homework = await changeableHomework(req, req.params.id);
   await dropSigns(homework, req.query.again === '1', { kind: 'removed' });
   await Homework.deleteOne({ _id: homework._id });
+  await PagePhoto.deleteMany({ homework: homework._id });
   if (homework.file) await HomeworkFile.deleteOne({ _id: homework.file });
   res.json({ ok: true });
 });
@@ -441,6 +449,7 @@ classes.put('/homework/:id', async (req, res) => {
   });
   await dropSigns(homework, req.body.again === true, { open });
   await homework.save();
+  await PagePhoto.updateMany({ homework: homework._id }, { $set: { expiresAt: photoEnd(dueOn) } });
   res.json({ ok: true });
 });
 
@@ -460,10 +469,11 @@ classes.get('/classes/:id/check', async (req, res) => {
   const day = asked ?? await lastDueDay(room._id) ?? (await Homework.findOne({ classroom: room._id }).sort('dueOn').lean())?.dueOn;
   if (!day) return res.json({ day: null });
   const { students, homework, signOff, status } = await classRecord(room._id, day, day);
-  const [before, after, phones] = await Promise.all([
+  const [before, after, phones, photos] = await Promise.all([
     lastDueDay(room._id, addDays(day, -1)),
     Homework.findOne({ classroom: room._id, dueOn: { $gt: day } }).sort('dueOn').lean(),
     Parent.distinct('students', { students: { $in: students.map((s) => s._id) }, 'passkeys.0': { $exists: true } }),
+    PagePhoto.find({ homework: { $in: homework.filter((h) => seesPhotos(req.user, room, h)).map((h) => h._id) } }).select('homework student').lean(),
   ]);
   res.json({
     day, open: isOpen(day), previousDay: before, nextDay: after?.dueOn ?? null,
@@ -472,7 +482,7 @@ classes.get('/classes/:id/check', async (req, res) => {
       ...person(s), phone: phones.some((p) => p.equals(s._id)), status: dayStatus(homework.map((h) => status(h, s))),
       items: homework.map((h) => {
         const so = signOff(h, s);
-        return { homeworkId: h._id, status: status(h, s), answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', via: so?.via ?? null, mark: so?.teacherMark ?? null };
+        return { homeworkId: h._id, status: status(h, s), answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', via: so?.via ?? null, mark: so?.teacherMark ?? null, photo: photos.find((p) => p.homework.equals(h._id) && p.student.equals(s._id))?._id ?? null };
       }),
     })),
   });

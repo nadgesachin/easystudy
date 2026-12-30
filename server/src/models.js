@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { closesAt } from './dates.js';
 
 const { Schema, model } = mongoose;
 const ref = (name, extra = {}) => ({ type: Schema.Types.ObjectId, ref: name, ...extra });
@@ -72,6 +73,8 @@ const classRoom = new Schema({
   freeDays: [String],
   // Off: the classroom screen says how many children have not finished, never who. The teacher sees the names on the phone.
   panelNames: { type: Boolean, default: false },
+  // On: parents may add a photo of the notebook page. The class teacher turns it on, after telling the parents.
+  photos: { type: Boolean, default: false },
 }, { timestamps: true });
 classRoom.index({ school: 1, grade: 1, section: 1 }, { unique: true });
 export const ClassRoom = model('ClassRoom', classRoom);
@@ -178,6 +181,24 @@ const signOff = new Schema({
 }, { timestamps: true });
 signOff.index({ homework: 1, student: 1 }, { unique: true });
 export const SignOff = model('SignOff', signOff);
+
+/**
+ * A page of the notebook, added by the parent. MongoDB removes it by itself some days after the homework was due.
+ * It is not in the backup, because a file that travels would keep it for longer.
+ */
+const PHOTO_DAYS = 7;
+export const photoEnd = (dueOn) => new Date(closesAt(dueOn).getTime() + PHOTO_DAYS * 86400000);
+const pagePhoto = new Schema({
+  homework: ref('Homework', { required: true }),
+  student: ref('Student', { required: true, index: true }),
+  classroom: ref('ClassRoom', { required: true }),
+  parent: ref('Parent', { index: true }),
+  data: { type: Buffer, required: true },
+  size: Number,
+  expiresAt: { type: Date, required: true, expires: 0 },
+}, { timestamps: true });
+pagePhoto.index({ homework: 1, student: 1 }, { unique: true });
+export const PagePhoto = model('PagePhoto', pagePhoto);
 
 // One-time passkey challenges. What the parent is signing is stored here, not
 // taken from the browser a second time, so the answers cannot change after the scan.

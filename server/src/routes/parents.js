@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { ANSWERS, Homework, HomeworkFile, Notice, Parent, REASONS, SignOff, STAFF, Student } from '../models.js';
+import { ANSWERS, Homework, HomeworkFile, Notice, PagePhoto, Parent, REASONS, SignOff, STAFF, Student } from '../models.js';
 import { bad, endSession, HttpError, id, isObject, need, notFound, ownClass, startSession, str, visitor } from '../http.js';
 import { config } from '../config.js';
 import { addDays, clock, closesAt, isDay, isOpen, today } from '../dates.js';
@@ -96,6 +96,8 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
     homework: { $in: homework.map((h) => h._id) }, student: { $in: children.map((c) => c._id) },
   }).lean();
 
+  const photos = await PagePhoto.find({ student: { $in: children.map((c) => c._id) } }).select('homework student').lean();
+
   const notices = await Notice.find({
     classroom: { $in: children.map((c) => c.classroom._id) }, createdAt: { $gt: new Date(Date.now() - NOTICE_DAYS * 86400000) },
   }).sort('-createdAt').lean();
@@ -115,7 +117,7 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
         if (so?.explainedAt > new Date(clock.now() - EXPLAINED_DAYS * 86400000)) explained.push({ id: h._id, subject: h.subject, title: h.title, stuck: so.stuck ?? '', at: so.explainedAt });
         if (isOpen(h.dueOn)) {
           days[h.dueOn] ??= { dueOn: h.dueOn, closesAt: closesAt(h.dueOn), items: [] };
-          days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', signedAt: so?.signedAt ?? null });
+          days[h.dueOn].items.push({ ...item, answer: so?.answer ?? null, reason: so?.reason ?? null, stuck: so?.stuck ?? '', signedAt: so?.signedAt ?? null, photo: photos.find((p) => p.homework.equals(h._id) && p.student.equals(child._id))?._id ?? null });
         } else {
           (past[h.dueOn] ??= []).push(status);
           // Work missed while ill or absent reaches the parent by itself, so the child can catch up.
@@ -124,7 +126,7 @@ parents.get('/parent/home', need('parent'), async (req, res) => {
         }
       }
       return {
-        id: child.id, name: child.name, className: className(child.classroom), school: child.classroom.school.name,
+        id: child.id, name: child.name, className: className(child.classroom), school: child.classroom.school.name, photos: Boolean(child.classroom.photos),
         free: (child.classroom.freeDays ?? []).filter(isOpen).sort(),
         days: Object.values(days), pending: pending.reverse(), explained: explained.reverse(),
         past: Object.entries(past).slice(-PAST_DAYS).map(([dueOn, statuses]) => ({ dueOn, status: dayStatus(statuses) })),
@@ -204,13 +206,13 @@ parents.post('/parent/signoff/verify', need('parent'), async (req, res) => {
 });
 
 /**
- * The parent takes back their consent: phones, keys and reminders go at once, and nothing here points to them any more.
+ * The parent takes back their consent: phones, keys, reminders and photos go at once, and nothing here points to them any more.
  * The homework record belongs to the child and the school, so it stays; the paper diary takes over.
  */
 parents.delete('/parent/me', need('parent'), async (req, res) => {
   const { _id } = req.parent;
   await Parent.updateOne({ _id }, { $set: { passkeys: [], push: [] }, $unset: { consentAt: 1, invite: 1, remindedOn: 1 } });
-  await Promise.all([SignOff.updateMany({ parent: _id }, { $unset: { parent: 1, credentialId: 1 } }), Notice.updateMany({ seenBy: _id }, { $pull: { seenBy: _id } })]);
+  await Promise.all([SignOff.updateMany({ parent: _id }, { $unset: { parent: 1, credentialId: 1 } }), Notice.updateMany({ seenBy: _id }, { $pull: { seenBy: _id } }), PagePhoto.deleteMany({ parent: _id })]);
   endSession(res, 'parent');
   res.json({ ok: true });
 });

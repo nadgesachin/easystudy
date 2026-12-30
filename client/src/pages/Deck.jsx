@@ -6,6 +6,7 @@ import { Confetti, SubjectIcon, subjectLook } from '../fx.jsx';
 import { Icon } from '../icons.jsx';
 import { dayName, errorText, timeText, useLang } from '../lang.jsx';
 import { Kite } from '../sky.jsx';
+import { PagePhotos } from '../pagePhotos.jsx';
 import { ErrorNote, REASONS, useAction } from '../ui.jsx';
 
 const ANSWERS = [
@@ -104,6 +105,7 @@ export function Deck({ child, day, reload }) {
                 <button type="button" className={`finger${busy ? ' busy' : ''}`} disabled={!ready || busy} onClick={sign}><Icon name="finger" /><b>{busy ? t('रुकिए…', 'Please wait…') : t('साइन करें', 'Sign now')}</b><small>{t('फेस या फिंगरप्रिंट से', 'with face or fingerprint')}</small></button>
               </>
             )}
+            {child.photos && <PagePhotos child={child} items={items.filter((i) => i.photo || (complete(answers[i.id]) && (answers[i.id].answer !== 'not_done' || answers[i.id].reason === 'not_understood')))} reload={reload} />}
           </div>
         )}
       <p className="deck-foot">{t(`${timeText(day.closesAt, lang)} तक साइन करें`, `Open until ${timeText(day.closesAt, lang)}`)}</p>

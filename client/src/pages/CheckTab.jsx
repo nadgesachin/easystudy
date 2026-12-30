@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { CountUp, Ring } from '../fx.jsx';
 import { Icon } from '../icons.jsx';
 import { dayName } from '../lang.jsx';
+import { PhotoRound } from './PhotoRound.jsx';
 import { Dialog, ErrorNote, Loading, MARKS, REASONS, StatusTag, useAction, useLoad } from '../ui.jsx';
 
 const DAY_MARKS = [['verified', 'Checked', 'check'], ['not_done', 'Not done', 'cross'], ['absent', 'Absent', 'away'], ['excused', 'Excused', 'care']];
@@ -24,6 +25,7 @@ export function CheckTab({ id, onChange }) {
   const [one, setOne] = useState(null);
   const [touched, setTouched] = useState(new Set());
   const [told, setTold] = useState(0);
+  const [round, setRound] = useState(null); // the photo the teacher is looking at
   const [diaries, setDiaries] = useState(null); // ids of the ticked children
   const { data, error, reload } = useLoad(`/classes/${id}/check${day ? `?day=${day}` : ''}`);
   const action = useAction();
@@ -54,6 +56,7 @@ export function CheckTab({ id, onChange }) {
     await reload();
     onChange();
   });
+  const pages = data.students.flatMap((s) => s.items.filter((i) => i.photo).map((i) => ({ ...i, student: s, homework: data.homework.find((h) => h.id === i.homeworkId) })));
   const detail = one && data.students.find((s) => s.id === one);
 
   return (
@@ -73,6 +76,7 @@ export function CheckTab({ id, onChange }) {
         {signedOnly > 0 && !data.open && <div className="all-fine"><button type="button" className="btn primary big" disabled={action.busy} onClick={allFine}><Icon name="check" />The signed ones are fine</button><small>Marks {signedOnly} signed answers as checked. Children in the list below stay as they are.</small></div>}
         {told > 0 && !signedOnly && <p className="success" role="status">{told} answers are marked as checked.</p>}
       </div>
+      {pages.length > 0 && <button type="button" className="photo-bar" onClick={() => setRound(pages[0].photo)}><Icon name="camera" /><span><b>{pages.length === 1 ? '1 notebook photo' : `${pages.length} notebook photos`}</b><small>Look through them here, one tap each.</small></span><Icon name="next" /></button>}
       <ErrorNote>{action.error?.message}</ErrorNote>
       <Faces students={data.students} onOpen={open} />
       {shown.length > 0 && <div className="row between"><h3>To look at</h3>{noSign.length > 1 && <button type="button" className="btn outline" onClick={() => setDiaries([])}>Signed in diary: several at once</button>}</div>}
@@ -107,6 +111,9 @@ export function CheckTab({ id, onChange }) {
           <button type="button" className="btn primary" disabled={action.busy || !diaries.length} onClick={saveDiaries}>{diaries.length ? `Save ${diaries.length} ${diaries.length === 1 ? 'diary' : 'diaries'}` : 'Save'}</button>
         </Dialog>
       )}
+      {round && <PhotoRound pages={pages} at={round} setAt={setRound} busy={action.busy} error={action.error} onClose={() => setRound(null)}
+        onMark={(p, mark) => { setTouched((now) => new Set(now).add(p.student.id)); return save(`/homework/${p.homeworkId}/marks/${p.student.id}`, { mark }); }}
+        onRemove={(p) => action.run(async () => { await api.del(`/photos/${p.photo}`); await reload(); })} />}
       {detail && (
         <Dialog title={detail.name} onClose={() => setOne(null)}>
           {detail.items.map((i) => {
@@ -114,6 +121,7 @@ export function CheckTab({ id, onChange }) {
             return (
               <div key={h.id} className="one-subject">
                 <p><b>{h.subject}</b> {h.title} {i.reason && <small>Parent says: {REASONS[i.reason][1]}</small>}</p>
+                {i.photo && <button type="button" className="btn outline small" onClick={() => { setOne(null); setRound(i.photo); }}><Icon name="camera" />Notebook photo</button>}
                 <div className="marks">{MARKS.map(([value, name]) => {
                   const on = value === 'diary' ? i.via === 'diary' : i.mark === value;
                   return <button type="button" key={value} aria-pressed={on} disabled={!h.canChange || action.busy} onClick={() => save(`/homework/${h.id}/marks/${detail.id}`, { mark: on ? null : value })}>{name}</button>;

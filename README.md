@@ -98,6 +98,12 @@ The main admin writes on the **System** page whom parents can ask about their da
 
 India's data protection rules (DPDP Rules 2025) apply to schools in full from May 2027. They ask for a parent's permission before a child's data is used, so collect permission slips before entering real names, and tell the parents and the Data Protection Board without delay if data ever leaks.
 
+## Notebook photos
+
+Off until the class teacher turns them on under **Settings**. Then a parent can add a photo of the notebook page of each subject on the page where they sign, up to the time the sign closes. Nobody has to. The class teacher, and the subject teacher who gave that homework, look through them in the daily check; the portal does not show them to admins or on the classroom screen.
+
+The phone makes the photo small, and the server removes the place, time and phone details from it (`server/src/jpeg.js`). MongoDB deletes it 7 days after the homework was due. It also goes when the parent takes back their permission, when their phone is removed, and when the child changes class. Photos are not in the backup and use at most 30% of the database (`server/src/routes/photos.js`).
+
 ## Security
 
 - A new QR code opens only the children the teacher manages. A parent with a child in another class gets a second code from that teacher.
@@ -124,4 +130,4 @@ Copy Bhai reads who finished, praises, gives an activity from the teacher's list
 
 ## Not built yet
 
-SMS or WhatsApp messages to each parent, and photo of the notebook.
+SMS or WhatsApp messages to each parent.

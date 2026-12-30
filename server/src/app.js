@@ -12,6 +12,7 @@ import { auth } from './routes/auth.js';
 import { admin } from './routes/admin.js';
 import { classes } from './routes/classes.js';
 import { parents } from './routes/parents.js';
+import { photos } from './routes/photos.js';
 import { panel } from './routes/panel.js';
 import { bot } from './routes/bot.js';
 import { system } from './routes/system.js';
@@ -49,6 +50,7 @@ export function createApp() {
   api.use('/system', system);
   // Parents first: these routes check access one by one, the teacher router checks at its door.
   api.use(parents);
+  api.use(photos);
   api.use(panel);
   api.use(bot);
   api.use(support);
@@ -67,7 +69,7 @@ export function createApp() {
     } else if (err.code === 11000) {
       [status, code, message] = [409, 'duplicate', 'This already exists'];
     } else if (err.name === 'MulterError') {
-      [status, code, message] = [400, 'file_size', 'The file must be smaller than 5 MB'];
+      [status, code, message] = [400, 'file_size', 'This file is too big'];
     }
     if (!(err instanceof HttpError) && (!status || status >= 500)) {
       console.error(err);

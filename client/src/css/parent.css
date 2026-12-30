@@ -48,3 +48,11 @@
   /* White names stay readable: clouds fly below them. */
   .diary .cloud, .kid .cloud { margin-top: 15vh; }
 }
+
+/* Notebook pages: a small tile for each subject, under the sign. */
+.pages { display: grid; gap: 10px; padding-top: 16px; border-top: 3px dashed var(--soft); } .pages h3 { font-size: 19px; } .pages ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 9px; } .pages li { position: relative; } .pages > small { line-height: 1.35; }
+.pages label { position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; height: 134px; padding: 10px 6px; border-radius: 20px; background: var(--soft); overflow: hidden; text-align: center; cursor: pointer; transition: transform .2s var(--spring); } .pages label:active { transform: scale(.96); }
+.pages label b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; line-height: 1.2; } .pages label small { display: flex; align-items: center; gap: 5px; } .pages label small .icon { width: 18px; height: 18px; } .pages .book { width: 44px; height: 44px; border-radius: 15px; margin-bottom: 2px; } .pages .book .icon { width: 24px; height: 24px; }
+.pages input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .pages label:focus-within { outline: 4px solid var(--ink); outline-offset: 2px; }
+.pages img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: pop .4s var(--spring); } .pages .has b, .pages .has small { position: relative; padding: 1px 9px; border-radius: 99px; background: #fff; color: var(--ink); } .pages .busy { opacity: .6; }
+.pages li > button { position: absolute; top: -6px; right: -6px; width: 44px; height: 44px; border: 4px solid #fff; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 700; cursor: pointer; }

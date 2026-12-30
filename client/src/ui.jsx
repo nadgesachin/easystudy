@@ -33,15 +33,15 @@ export function Loading({ error, signIn }) {
     {error && error.status !== 403 && error.status !== 404 && <button type="button" className="btn primary" onClick={() => window.location.reload()}>{t('दोबारा कोशिश करें', 'Try again')}</button>}</main>;
 }
 
-/** Runs one action at a time and keeps its error message. */
+/** Runs one action at a time and keeps its error message. `run` gives true when it worked. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const run = async (action) => {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setError(null);
-    try { await action(); } catch (e) { setError(e); } finally { setBusy(false); }
+    try { await action(); return true; } catch (e) { setError(e); return false; } finally { setBusy(false); }
   };
   return { busy, error, run };
 }

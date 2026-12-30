@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Access, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
+import { Access, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, PagePhoto, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
 import { bad, handoutPassword, HttpError, id, isObject, LOGIN_DOMAIN, need, newPassword, notFound, ownClass, str } from '../http.js';
 import { addDays, clock, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { beforeJoining, className, statusOf } from '../status.js';
@@ -214,7 +214,7 @@ admin.delete('/classes/:id', async (req, res) => {
   if (await Student.exists({ classroom: room._id })) throw bad('This class has students, so it cannot be deleted', 'has_students');
   const homework = await Homework.distinct('_id', { classroom: room._id });
   await SignOff.deleteMany({ homework: { $in: homework } });
-  await Promise.all([Homework, HomeworkFile, LuckyCheck, Notice].map((m) => m.deleteMany({ classroom: room._id })));
+  await Promise.all([Homework, HomeworkFile, PagePhoto, LuckyCheck, Notice].map((m) => m.deleteMany({ classroom: room._id })));
   await ClassRoom.deleteOne({ _id: room._id });
   await noteChange(req, room.school, `Deleted the empty class ${className(room)}`);
   res.json({ ok: true });

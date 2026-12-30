@@ -9,7 +9,7 @@ import { createGunzip, createGzip } from 'node:zlib';
 import mongoose from 'mongoose';
 import { Access, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User } from './models.js';
 
-// Codes and challenges live for minutes, and the server's own keys must never be in a file that travels. So they stay out.
+// Notebook photos live for days and stay out too. Codes and challenges live for minutes, and the server's own keys must never be in a file that travels. So they stay out.
 const KEPT = { School, User, ClassRoom, Student, Parent, Homework, HomeworkFile, SignOff, Notice, LuckyCheck, SupportCase, Change, Access };
 const MAGIC = Buffer.from('EASYSTUDY-BACKUP-1\n');
 const SALT = 16;

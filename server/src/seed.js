@@ -1,7 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
-  Access, Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User,
+  Access, Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, PagePhoto, Parent, photoEnd, School, SignOff, Student, SupportCase, User,
 } from './models.js';
 import { addDays, closesAt, isSunday, nextSchoolDay, today } from './dates.js';
 import { syncSchools } from './schools/source.js';
@@ -38,7 +39,7 @@ export async function seed() {
   if (!/^(easystudy|test)/.test(name)) throw new Error(`Refusing to erase database "${name}": its name must start with "easystudy"`);
   // A database where real people have accounts is never emptied, whatever it is called.
   if (await User.exists({ email: { $not: /@demo\.test$/ } })) throw new Error('Refusing to erase: this database has real accounts');
-  const all = [Access, Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User];
+  const all = [Access, Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, PagePhoto, Parent, School, SignOff, Student, SupportCase, User];
   await Promise.all(all.map((m) => m.deleteMany({})));
   await Promise.all(all.map((m) => m.init()));
   // The dummy data needs schools even when the portal cannot be reached.
@@ -51,7 +52,7 @@ export async function seed() {
     { name: 'Ramesh Sir', email: 'teacher2@demo.test', role: 'teacher', school: other._id, passwordHash },
   ]);
   const [room, otherRoom] = await ClassRoom.create([
-    { school: school._id, grade: '5', section: 'A', teacher: teacher._id },
+    { school: school._id, grade: '5', section: 'A', teacher: teacher._id, photos: true },
     { school: other._id, grade: '4', section: 'B', teacher: otherTeacher._id },
   ]);
   const students = await Student.create(NAMES.map((name, i) => ({ classroom: room._id, name, rollNo: i + 1 })));
@@ -94,5 +95,10 @@ export async function seed() {
     });
   }
   await SignOff.insertMany(signOffs);
+  // Some parents added a photo of the page for the last day the teacher checks. The page is a drawing.
+  const maths = homework.filter((h) => h.subject === 'Maths' && h.dueOn <= today()).at(-1);
+  const data = await readFile(new URL('./demo-page.jpg', import.meta.url));
+  const did = signOffs.filter((s) => s.homework.equals(maths._id) && s.answer !== 'not_done').slice(0, 5);
+  await PagePhoto.create(did.map((s) => ({ homework: maths._id, student: s.student, classroom: room._id, data, size: data.length, expiresAt: photoEnd(maths.dueOn) })));
   return { students: students.length, homework: homework.length, signOffs: signOffs.length };
 }

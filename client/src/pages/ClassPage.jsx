@@ -167,7 +167,7 @@ function SettingsTab({ room, reload }) {
     setSaved(false);
     run(async () => {
       await api.put(`/classes/${room.id}/settings`, {
-        target: Number(form.get('target')), reward: form.get('reward'), activities: activities.split('\n').map((a) => a.trim()).filter(Boolean), panelNames: form.get('panelNames') === 'on',
+        target: Number(form.get('target')), reward: form.get('reward'), activities: activities.split('\n').map((a) => a.trim()).filter(Boolean), panelNames: form.get('panelNames') === 'on', photos: form.get('photos') === 'on',
       });
       await reload();
       setSaved(true);
@@ -181,6 +181,7 @@ function SettingsTab({ room, reload }) {
         <textarea rows="7" value={activities} onChange={(e) => setActivities(e.target.value)} />
       </Field>
       <label className="check"><input type="checkbox" name="panelNames" defaultChecked={room.panelNames} /><span>Show names of children who have not finished on the classroom screen<small>Off: the screen and the bot say only how many. You see the names in the daily check.</small></span></label>
+      <label className="check"><input type="checkbox" name="photos" defaultChecked={room.photos} /><span>Parents may add a photo of the notebook page<small>Nobody has to. Only you, and the subject teacher who gave the homework, see it, and it is deleted by itself 7 days after the homework was due. Tell the parents before you turn it on.</small></span></label>
       <ErrorNote>{error?.message}</ErrorNote>
       <div className="row"><button className="btn primary" disabled={busy}>Save</button>{saved && <span role="status">Saved</span>}</div>
     </form>

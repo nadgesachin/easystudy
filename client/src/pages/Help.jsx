@@ -16,6 +16,7 @@ const GUIDES = {
     ],
     more: [
       [['क्या मुझे जवाब जाँचने हैं?', 'Do I have to check the answers?'], ['नहीं। बस देखिए कि काम हुआ या नहीं। जाँचना टीचर का काम है।', 'No. Only see whether the work was done. Checking it is the teacher’s job.']],
+      [['कॉपी की फ़ोटो लगानी ज़रूरी है?', 'Do I have to add a photo of the notebook?'], ['नहीं, साइन ही काफ़ी है। टीचर ने फ़ोटो चालू की हो तो साइन वाले पन्ने पर विषय दबाकर पन्ने की फ़ोटो लगा सकते हैं। सिर्फ़ पन्ना दिखे, बच्चा नहीं। 7 दिन बाद यह मिट जाती है।', 'No, your sign is enough. If the teacher has turned photos on, tap a subject on the page where you sign and add the page. Show only the page, not your child. It is deleted after 7 days.']],
       [['बच्चे को समझ नहीं आया', 'My child did not understand it'], ['"नहीं हुआ" और फिर "समझ नहीं आया" चुनें, और सवाल नंबर लिखें। टीचर को दिख जाएगा, और समझाने पर आपको यहाँ पता चलेगा।', 'Choose “Not done”, then “Did not understand”, and write the question number. The teacher sees it, and you hear here when it was explained.']],
       [['फ़ोन बदल गया या खो गया', 'I have a new phone, or lost the old one'], ['टीचर से कहें कि पुराना फ़ोन हटाकर नया QR कोड दें।', 'Ask the teacher to remove the old phone and give you a new QR code.']],
       [['साइन करना भूल गए', 'I forgot to sign'], ['कोई बात नहीं। यह "साइन नहीं हुआ" गिना जाता है, "काम नहीं किया" नहीं। टीचर कॉपी देखकर ठीक कर देते हैं।', 'It counts as “not signed”, never as “not done”. The teacher looks at the notebook and sets it right.']],
@@ -34,6 +35,7 @@ const GUIDES = {
     more: [
       [same('How do I start with a new class?'), same('Students, then Add a class list: paste the cells from Excel. Then print the QR slips and hand each parent their own slip at a meeting. Do not send the slips home with the children: whoever scans one becomes the parent.')],
       [same('Some parents have no smartphone'), same('They sign in the paper diary. In the daily check, “Signed in diary: several at once” takes them in together.')],
+      [same('Can I see the notebooks before school?'), same('Yes, if parents want to help. Tell them first, then turn on photos under Settings. In the daily check “notebook photos” shows them one by one. Each photo is deleted 7 days after the homework was due.')],
       [same('I made a mistake in the homework'), same('Open the homework and correct it. If parents have already signed, they are asked to look and sign once more.')],
       [same('There is no homework tomorrow'), same('Press “None that day” on your class page. Parents then see that you said so, and nobody waits.')],
       [same('How do I connect the smart screen?'), same('Open the portal on the screen, tap “This is a classroom screen”, and type its code under Settings on your phone. You do this once.')],

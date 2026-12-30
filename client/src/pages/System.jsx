@@ -5,6 +5,7 @@ import { timeText } from '../lang.jsx';
 import { Kite } from '../sky.jsx';
 import { Dialog, ErrorNote, Field, Loading, StaffPage, useAction, useLoad } from '../ui.jsx';
 import { mainNav } from './Admin.jsx';
+import { AccessList } from './SchoolReport.jsx';
 
 const DAY = 86400000;
 const BACKUP_DAYS = 7;
@@ -28,7 +29,7 @@ export function System() {
   const [dialog, setDialog] = useState(null);
   const clear = useAction();
   if (!data) return <Loading error={error} signIn="/admin" />;
-  const { database, reminder, backup, oldFiles, awake } = data;
+  const { database, reminder, backup, oldFiles, oldRecords, awake } = data;
   const full = database.bytes / database.limit;
   const fresh = Boolean(backup) && Date.now() - new Date(backup.at) < BACKUP_DAYS * DAY;
   return (
@@ -42,6 +43,7 @@ export function System() {
           <div className="load" role="img" aria-label={`${Math.round(full * 100)}% used`}><i style={{ '--to': Math.min(1, full) }} /></div>
           <p>{mb(database.bytes)} of {mb(database.limit)} used. It answers in {database.answerMs} ms.</p>
           {oldFiles.count > 0 && <div className="row"><span>{oldFiles.count} {oldFiles.count === 1 ? 'photo or PDF' : 'photos and PDFs'} of homework older than {oldFiles.days} days ({mb(oldFiles.bytes)})</span><button type="button" className="btn outline small" onClick={() => setDialog('files')}>Clear them</button></div>}
+          {oldRecords.count > 0 && <div className="row"><span>{oldRecords.count} homework older than {oldRecords.days} days. Nobody needs these records of children any more.</span><button type="button" className="btn outline small" onClick={() => setDialog('records')}>Remove them</button></div>}
         </Part>
         <Part n={2} ok={reminder.on} title="Evening reminder" tag={reminder.on ? 'On' : 'Off'}>
           <p>{reminder.phones} {reminder.phones === 1 ? 'parent has' : 'parents have'} it on. {reminder.last ? `Last sent ${timeText(reminder.last.at)}, to ${reminder.last.sent} ${reminder.last.sent === 1 ? 'parent' : 'parents'}.` : 'None sent yet.'}</p>
@@ -55,7 +57,20 @@ export function System() {
         <Part n={5} ok={data.portal} title="School list" tag={data.portal ? 'From the DNH ICT portal' : 'Built-in list'}>
           <p>{data.portal ? 'Update school list on the Schools page reads it again.' : 'The 48 built-in names are used. You can add a school by hand.'}</p>
         </Part>
+        <Part n={2} ok={Boolean(data.contact)} title="Questions about data" tag={data.contact ? 'Parents see whom to ask' : 'Nobody named yet'}>
+          <Contact text={data.contact} onDone={reload} />
+        </Part>
+        <Part n={1} ok title="Main admin sign-ins" tag="Last 20">
+          <AccessList rows={data.access} />
+        </Part>
       </ul>
+      {dialog === 'records' && (
+        <Dialog title="Remove old records?" onClose={() => setDialog(null)}>
+          <p>{oldRecords.count} homework older than {oldRecords.days} days are deleted for ever, with their signs and files, and so are messages and closed support plans of that time. Classes, children and parents stay. Download a backup first if the school still needs them.</p>
+          <ErrorNote>{clear.error?.message}</ErrorNote>
+          <button type="button" className="btn danger" disabled={clear.busy} onClick={() => clear.run(async () => { await api.del('/system/old-records'); setDialog(null); await reload(); })}>Remove {oldRecords.count} homework</button>
+        </Dialog>
+      )}
       {dialog === 'backup' && <Backup onClose={() => { setDialog(null); reload(); }} />}
       {dialog === 'files' && (
         <Dialog title="Clear old photos and PDFs?" onClose={() => setDialog(null)}>
@@ -65,6 +80,18 @@ export function System() {
         </Dialog>
       )}
     </StaffPage>
+  );
+}
+
+function Contact({ text, onDone }) {
+  const { busy, error, run } = useAction();
+  const save = (e) => { e.preventDefault(); const form = Object.fromEntries(new FormData(e.currentTarget)); run(async () => { await api.put('/system/contact', form); await onDone(); }); };
+  return (
+    <form onSubmit={save}>
+      <Field label="Name and phone or email, shown on the privacy page" hint="Everybody on the internet can read this. Leave it empty to show nobody."><input name="text" defaultValue={text} maxLength="200" placeholder="Head of the school, office phone" /></Field>
+      <ErrorNote>{error?.message}</ErrorNote>
+      <button className="btn outline small" disabled={busy}>Save</button>
+    </form>
   );
 }
 

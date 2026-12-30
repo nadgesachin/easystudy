@@ -6,6 +6,8 @@ import { missedAlerts } from '../status.js';
 import { doubtsOf } from '../doubts.js';
 import { childProgress } from '../progress.js';
 import { tellParents } from '../reminder.js';
+import { noteAccess } from '../access.js';
+import { className } from '../status.js';
 
 /** Finding out why homework was not done, and what was done about it. */
 export const support = Router();
@@ -51,6 +53,7 @@ const caseView = (c) => c && {
 support.get('/classes/:id/children/:studentId', async (req, res) => {
   const { room, student } = await childOf(req, managedClass);
   const [progress, open] = await Promise.all([childProgress(student), SupportCase.findOne({ student: student._id, outcome: null }).lean()]);
+  await noteAccess(req.user, `Opened a child’s page in class ${className(room)}`, room.school);
   res.json({ id: student.id, name: student.name, rollNo: student.rollNo, progress, ...(isClassTeacher(req.user, room) ? { support: caseView(open) ?? null } : { planOpen: Boolean(open) }) });
 });
 

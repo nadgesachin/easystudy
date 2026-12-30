@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
-  Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User,
+  Access, Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User,
 } from './models.js';
 import { addDays, closesAt, isSunday, nextSchoolDay, today } from './dates.js';
 import { syncSchools } from './schools/source.js';
@@ -38,7 +38,7 @@ export async function seed() {
   if (!/^(easystudy|test)/.test(name)) throw new Error(`Refusing to erase database "${name}": its name must start with "easystudy"`);
   // A database where real people have accounts is never emptied, whatever it is called.
   if (await User.exists({ email: { $not: /@demo\.test$/ } })) throw new Error('Refusing to erase: this database has real accounts');
-  const all = [Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User];
+  const all = [Access, Challenge, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User];
   await Promise.all(all.map((m) => m.deleteMany({})));
   await Promise.all(all.map((m) => m.init()));
   // The dummy data needs schools even when the portal cannot be reached.

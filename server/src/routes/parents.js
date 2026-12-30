@@ -65,11 +65,12 @@ parents.post('/invite/:token/verify', invited, async (req, res) => {
 
 /** A signed-in parent scanning a second child's QR code gets both children in one place. */
 parents.post('/invite/:token/claim', invited, need('parent'), async (req, res) => {
+  if (req.body.consent !== true) throw bad('Consent is needed to register', 'consent');
   const invite = await findInvite(req.params.token);
   if (invite._id.equals(req.parent._id)) throw bad('This child is already added');
   const taken = await Parent.findOneAndDelete({ _id: invite._id, 'invite.tokenHash': invite.invite.tokenHash });
   if (!taken) throw new HttpError(404, 'invite_invalid', 'This QR code was already used');
-  await Parent.updateOne({ _id: req.parent._id }, { $addToSet: { students: { $each: taken.students } } });
+  await Parent.updateOne({ _id: req.parent._id }, { $addToSet: { students: { $each: taken.students } }, $set: { consentAt: new Date() } });
   res.json({ ok: true });
 });
 

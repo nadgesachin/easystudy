@@ -28,11 +28,12 @@ export function SchoolReport({ id, today }) {
         )}
       </section>
       <Changes id={id} />
+      <Access id={id} />
     </>
   );
 }
 
-const ROLE = { admin: 'Main admin', school: 'School admin', teacher: 'Teacher' };
+export const ROLE = { admin: 'Main admin', school: 'School admin', teacher: 'Teacher' };
 
 function Changes({ id }) {
   const { data } = useLoad(`/admin/schools/${id}/changes`);
@@ -43,6 +44,28 @@ function Changes({ id }) {
       <h2>Who changed what</h2>
       {data.length ? <ol className="steps">{(all ? data : data.slice(0, 8)).map((c) => <li key={c.id}><b>{c.what}</b><small>{c.by} ({ROLE[c.role] ?? c.role}), {timeText(c.at)}</small></li>)}</ol> : <p>New logins, passwords, teachers and classes are written down here from now on.</p>}
       {!all && data.length > 8 && <button type="button" className="btn outline" onClick={() => setAll(true)}>Show all</button>}
+    </section>
+  );
+}
+
+export function AccessList({ rows }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {rows.length ? <ol className="steps">{(all ? rows : rows.slice(0, 8)).map((a) => <li key={a.id}><b>{a.what}{a.times > 1 ? `, ${a.times} times that day` : ''}</b><small>{a.by} ({ROLE[a.role] ?? a.role}), {timeText(a.at)}</small></li>)}</ol> : <p>Sign-ins are written down here from now on.</p>}
+      {!all && rows.length > 8 && <button type="button" className="btn outline" onClick={() => setAll(true)}>Show all</button>}
+    </>
+  );
+}
+
+function Access({ id }) {
+  const { data } = useLoad(`/admin/schools/${id}/access`);
+  if (!data) return null;
+  return (
+    <section className="card stack no-print">
+      <h2>Who signed in and opened children’s data</h2>
+      <p>If a teacher does not remember a sign-in, or there are many wrong passwords, make a new password for them under Teachers.</p>
+      <AccessList rows={data} />
     </section>
   );
 }

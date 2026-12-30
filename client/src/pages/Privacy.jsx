@@ -12,6 +12,7 @@ const PARTS = [
     ['आपका नाम, और आप माँ, पिता या अभिभावक हैं।', 'Your name, and whether you are the mother, father or guardian.'],
     ['होमवर्क, आपके जवाब, साइन का समय, और टीचर की जाँच।', 'The homework, your answers, the time you signed and the teacher’s check.'],
     ['टीचर के मैसेज, और आपने उन्हें खोला या नहीं।', 'Messages from the teacher, and whether you opened them.'],
+    ['पढ़ाई में मदद की ज़रूरत हो तो कक्षा की टीचर के छोटे नोट। इन्हें पोर्टल में सिर्फ़ वही टीचर पढ़ सकती हैं।', 'If your child needs help with homework: short notes of the class teacher. In the portal only that teacher can read them.'],
     ['रिमाइंडर चालू करने पर: आपके फ़ोन का नोटिफिकेशन पता।', 'If you turn on the reminder: the address your phone gives for notifications.'],
   ]],
   [['क्या कभी नहीं रखा जाता', 'What is never kept'], [
@@ -23,6 +24,8 @@ const PARTS = [
     ['कक्षा की टीचर, और उसी कक्षा के विषय टीचर।', 'The class teacher, and the subject teachers of that class.'],
     ['स्कूल के एडमिन और पोर्टल के मुख्य एडमिन।', 'The admin of the school and the main admin of the portal.'],
     ['क्लास की स्क्रीन पर उन बच्चों के नाम आते हैं जिनका काम पूरा है। बाकी की सिर्फ़ गिनती आती है, जब तक टीचर नाम चालू न करें। कारण कभी नहीं दिखते।', 'The classroom screen names the children who finished. For the others it shows a number, unless the teacher turns names on. Reasons are never shown.'],
+    ['क्लास की स्क्रीन पर कॉपी भाई से बात करने पर सवाल एक AI सेवा को जाता है। होमवर्क का रिकॉर्ड और बच्चों की सूची कभी नहीं जाती, और सवाल में आए नाम पहले हटाए जाते हैं, हालाँकि कोई अनोखा नाम छूट सकता है। बोलकर पूछने पर आवाज़ ब्राउज़र बनाने वाली कंपनी तक जा सकती है।', 'When the class talks to Copy Bhai on the classroom screen, the question goes to an AI service. The homework record and the list of children never do, and names in the question are taken out first, though an unusual one can be missed. When somebody speaks to it, the sound may go to the maker of the browser.'],
+    ['कौन कब अंदर आया और किसने बच्चों की सूची खोली, यह लिखा जाता है, ताकि स्कूल जाँच सके।', 'The portal writes down who signed in and who opened the list of children, so that the school can check.'],
     ['दूसरे माता-पिता आपके बच्चे की जानकारी नहीं देख सकते।', 'Other parents cannot see anything about your child.'],
   ]],
   [['कहाँ और कब तक', 'Where, and for how long'], [
@@ -39,12 +42,14 @@ const PARTS = [
 export function Privacy() {
   const { t } = useLang();
   const { data, reload } = useLoad('/auth/me');
+  const { data: contact } = useLoad('/contact');
   return (
     <div className="diary"><Sky />
       <header className="cover-top"><Link to="/"><b>easyStudy</b></Link><LangButton /></header>
       <main className="info">
         <h1>{t('आपकी और बच्चे की जानकारी', 'You, your child and your data')}</h1>
         {PARTS.map(([title, rows]) => <section className="sheet" key={title[1]}><h2>{t(...title)}</h2><ul className="notes">{rows.map((r) => <li key={r[1]}>{t(...r)}</li>)}</ul></section>)}
+        {contact?.text && <section className="sheet"><h2>{t('किससे पूछें', 'Whom to ask')}</h2><p>{contact.text}</p></section>}
         {data?.parent && <TakeBack name={data.parent.name} onDone={reload} />}
       </main>
     </div>

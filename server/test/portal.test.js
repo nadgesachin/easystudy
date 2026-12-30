@@ -186,7 +186,7 @@ test('sign in again, second child, and a removed phone', async () => {
   await again.post('/api/parent/login/verify').send({ challengeId: c.challengeId, response: p.phone.scan(c.options) }).expect(200);
 
   const { token } = await invite(8);
-  await again.post(`/api/invite/${token}/claim`).expect(200);
+  await again.post(`/api/invite/${token}/claim`).send({ consent: true }).expect(200);
   assert.equal((await again.get('/api/parent/home')).body.children.length, 2);
 
   await teacher.delete(`/api/parents/${p.parent.id}/passkeys`).expect(200);
@@ -214,7 +214,9 @@ test('lucky check picks three finished children once, and a failed check counts 
 test('the panel says how many have not finished, and who only if the class teacher wants it', async () => {
   const url = `/api/classes/${roomA.id}`;
   const day = '2026-12-23';
-  const kid = await Student.findOne({ classroom: roomA._id, rollNo: 11 });
+  // Not one of the lucky names: those were called out in class, so they stay on the screen.
+  const { picks } = await LuckyCheck.findOne({ classroom: roomA._id, day });
+  const kid = await Student.findOne({ classroom: roomA._id, _id: { $nin: picks.map((p) => p.student) }, rollNo: { $gte: 9 } });
   await teacher.put(`${url}/check/${kid.id}`).send({ day, mark: 'not_done' }).expect(200);
   const settings = (await teacher.get(url).expect(200)).body;
   const save = (panelNames) => teacher.put(`${url}/settings`).send({ target: settings.goal.target, reward: settings.goal.reward, activities: settings.activities, panelNames }).expect(200);

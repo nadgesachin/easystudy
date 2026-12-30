@@ -143,6 +143,7 @@ const notice = new Schema({
   student: ref('Student'),
   text: text(500, { required: true }),
   by: text(80),
+  byUser: ref('User'),
   seenBy: [ref('Parent')],
 }, { timestamps: true });
 notice.index({ classroom: 1, createdAt: -1 });
@@ -192,7 +193,7 @@ export const Challenge = model('Challenge', challenge);
 const luckyCheck = new Schema({
   classroom: ref('ClassRoom', { required: true }),
   day: { type: String, required: true },
-  picks: [{ _id: false, student: ref('Student'), result: { type: String, enum: ['passed', 'failed'] } }],
+  picks: [{ _id: false, student: ref('Student'), result: { type: String, enum: ['passed', 'failed'] }, at: Date }],
 }, { timestamps: true });
 luckyCheck.index({ classroom: 1, day: 1 }, { unique: true });
 export const LuckyCheck = model('LuckyCheck', luckyCheck);
@@ -218,3 +219,13 @@ export const SupportCase = model('SupportCase', supportCase);
 const change = new Schema({ school: ref('School', { required: true }), by: text(80), role: String, what: text(200), at: { type: Date, required: true, expires: 365 * 86400 } });
 change.index({ school: 1, at: -1 });
 export const Change = model('Change', change);
+
+/** Who signed in and who opened children's data: one row per person, action and day. India's data rules ask for a year of this. */
+const access = new Schema({
+  school: ref('School'), user: ref('User', { required: true }), by: text(80), role: String,
+  what: text(120, { required: true }), day: { type: String, required: true }, times: { type: Number, default: 0 },
+  at: { type: Date, required: true, expires: 400 * 86400 },
+});
+access.index({ user: 1, school: 1, what: 1, day: 1 }, { unique: true });
+access.index({ school: 1, at: -1 });
+export const Access = model('Access', access);

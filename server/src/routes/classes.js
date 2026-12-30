@@ -10,6 +10,7 @@ import { tellParents } from '../reminder.js';
 import { addDays, closesAt, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { weekLoad } from '../load.js';
 import { noteChange } from '../changes.js';
+import { noteAccess } from '../access.js';
 import { beforeJoining, classRecord, className, dayStatus, lastDueDay, missedAlerts, statusOf, weekGoal } from '../status.js';
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -111,6 +112,7 @@ classes.get('/classes/:id/students', async (req, res) => {
   const room = await managedClass(req, req.params.id);
   const students = await Student.find({ classroom: room._id }).sort('rollNo').lean();
   const parents = await Parent.find({ students: { $in: students.map((s) => s._id) } }).lean();
+  await noteAccess(req.user, `Opened the list of children and parents of class ${className(room)}`, room.school);
   res.json(students.map((s) => ({
     ...person(s),
     parents: parents.filter((p) => p.students.some((x) => x.equals(s._id))).map((p) => ({
@@ -205,6 +207,8 @@ classes.put('/students/:id/class', async (req, res) => {
   await student.save();
   await SupportCase.updateMany({ student: student._id, outcome: null }, { $set: { classroom: to._id } });
   await LuckyCheck.updateMany({ classroom: from._id }, { $pull: { picks: { student: student._id } } });
+  // Messages about this child must not stay behind with a class that no longer has them.
+  await Notice.updateMany({ student: student._id }, { $set: { classroom: to._id } });
   await noteChange(req, to.school, `Moved a child from ${className(from)} to ${className(to)}, roll number ${student.rollNo}`);
   res.json({ ok: true });
 });
@@ -222,8 +226,9 @@ async function unlinkParents(studentId, parentId) {
 classes.delete('/students/:id', async (req, res) => {
   const student = await ownStudent(req, req.params.id);
   await SignOff.deleteMany({ student: student._id });
-  await LuckyCheck.updateMany({ classroom: student.classroom }, { $pull: { picks: { student: student._id } } });
+  await LuckyCheck.updateMany({ 'picks.student': student._id }, { $pull: { picks: { student: student._id } } });
   await SupportCase.deleteMany({ student: student._id });
+  await Notice.deleteMany({ student: student._id });
   await unlinkParents(student._id);
   await Student.deleteOne({ _id: student._id });
   // The name goes too, so the list of changes does not keep it.
@@ -245,14 +250,31 @@ classes.post('/students/:id/parents', async (req, res) => {
   res.status(201).json({ id: parent.id });
 });
 
+/**
+ * A new QR code opens the children of this parent. A child in a class that this teacher does not manage must not come
+ * with it, or removing a phone and scanning the code oneself would open another class. Those children get their own
+ * entry, and their own teacher shows the code for it. The parent puts both together again by scanning both.
+ */
+async function keepOwnChildren(req, parent) {
+  if (parent.students.length < 2) return false;
+  const children = await Student.find({ _id: { $in: parent.students } }).select('classroom').lean();
+  const rooms = (await ClassRoom.find({ _id: { $in: children.map((c) => c.classroom) }, ...classFilter(req.user) })).filter((r) => managesClass(req.user, r));
+  const others = children.filter((c) => !rooms.some((r) => r._id.equals(c.classroom))).map((c) => c._id);
+  if (!others.length) return false;
+  await Parent.create({ name: parent.name, relation: parent.relation, students: others });
+  await Parent.updateOne({ _id: parent._id }, { $pull: { students: { $in: others } } });
+  return true;
+}
+
 classes.post('/parents/:id/invite', async (req, res) => {
   const parent = await ownParent(req, req.params.id);
   if (parent.passkeys.length) throw bad('Already registered. Remove the old phone first.', 'already_registered');
+  const split = await keepOwnChildren(req, { ...parent.toObject(), students: parent.students.map((s) => s._id) });
   const token = randomBytes(24).toString('base64url');
   const expiresAt = new Date(Date.now() + config.inviteDays * 86400000);
   await Parent.updateOne({ _id: parent._id }, { $set: { invite: { tokenHash: hashToken(token), expiresAt } } });
   const url = `${config.origin}/join/${token}`;
-  res.json({ url, qr: await QRCode.toDataURL(url, { width: 480, margin: 1 }), expiresAt });
+  res.json({ url, qr: await QRCode.toDataURL(url, { width: 480, margin: 1 }), expiresAt, split });
 });
 
 /** Slips for a parents' meeting: a QR code for every child who has no registered parent yet. */
@@ -266,6 +288,7 @@ classes.post('/classes/:id/invites', async (req, res) => {
     const own = parents.filter((p) => p.students.some((x) => x.equals(s._id)));
     if (own.some((p) => p.passkeys.length)) continue;
     for (const p of own) {
+      await keepOwnChildren(req, p);
       const token = randomBytes(24).toString('base64url');
       await Parent.updateOne({ _id: p._id }, { $set: { invite: { tokenHash: hashToken(token), expiresAt } } });
       slips.push({ student: s.name, rollNo: s.rollNo, parent: p.name, relation: p.relation, svg: await QRCode.toString(`${config.origin}/join/${token}`, { type: 'svg', margin: 1 }) });
@@ -277,6 +300,9 @@ classes.post('/classes/:id/invites', async (req, res) => {
 classes.delete('/parents/:id/passkeys', async (req, res) => {
   const parent = await ownParent(req, req.params.id);
   await Parent.updateOne({ _id: parent._id }, { $set: { passkeys: [], push: [] } });
+  // Every class of this parent sees it: the first step of somebody else signing in their place.
+  const children = await Student.find({ _id: { $in: parent.students.map((s) => s._id) } }).populate('classroom', 'grade section school').lean();
+  for (const c of children) await noteChange(req, c.classroom.school, `Removed the phone of a parent of roll number ${c.rollNo}, class ${className(c.classroom)}`);
   res.json({ ok: true });
 });
 
@@ -499,11 +525,13 @@ classes.put('/classes/:id/check/:studentId', async (req, res) => {
 /* Messages to parents */
 
 const NOTICE_DAYS = 30;
+/** What the class teacher writes about one child is not for the other teachers. */
+const noticeFilter = (user, room) => (managesClass(user, room) ? {} : { $or: [{ student: null }, { byUser: user._id }] });
 
 classes.get('/classes/:id/notices', async (req, res) => {
   const room = await ownClass(req, req.params.id);
   const [notices, students, parents] = await Promise.all([
-    Notice.find({ classroom: room._id, createdAt: { $gt: new Date(Date.now() - NOTICE_DAYS * 86400000) } }).sort('-createdAt').limit(50).lean(),
+    Notice.find({ classroom: room._id, ...noticeFilter(req.user, room), createdAt: { $gt: new Date(Date.now() - NOTICE_DAYS * 86400000) } }).sort('-createdAt').limit(50).lean(),
     Student.find({ classroom: room._id }).sort('rollNo').lean(),
     Parent.find({ 'passkeys.0': { $exists: true }, students: { $in: await Student.distinct('_id', { classroom: room._id }) } }).select('students').lean(),
   ]);
@@ -516,7 +544,7 @@ classes.get('/classes/:id/notices', async (req, res) => {
   const byId = new Map(students.map((s) => [String(s._id), s.name]));
   res.json({
     students: students.map(person),
-    notices: notices.map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, student: n.student ? byId.get(String(n.student)) ?? null : null, ...reach(n) })),
+    notices: notices.map((n) => ({ id: n._id, text: n.text, by: n.by, at: n.createdAt, canDelete: managesClass(req.user, room) || req.user._id.equals(n.byUser), student: n.student ? byId.get(String(n.student)) ?? null : null, ...reach(n) })),
   });
 });
 
@@ -526,7 +554,7 @@ classes.post('/classes/:id/notices', async (req, res) => {
   const students = await Student.find({ classroom: room._id, ...(studentId && { _id: id(studentId, 'student') }) }).select('_id').lean();
   if (studentId && !students.length) throw notFound('Student not found');
   const notice = await Notice.create({
-    classroom: room._id, student: studentId || undefined, text: str(req.body.text, 'Message', { max: 500 }), by: req.user.name,
+    classroom: room._id, student: studentId || undefined, text: str(req.body.text, 'Message', { max: 500 }), by: req.user.name, byUser: req.user._id,
   });
   // The teacher does not wait for 40 phones.
   tellParents(students.map((s) => s._id)).catch((err) => console.error('Message round failed:', err.name));
@@ -535,7 +563,7 @@ classes.post('/classes/:id/notices', async (req, res) => {
 
 classes.delete('/classes/:id/notices/:noticeId', async (req, res) => {
   const room = await ownClass(req, req.params.id);
-  const { deletedCount } = await Notice.deleteOne({ _id: id(req.params.noticeId), classroom: room._id });
+  const { deletedCount } = await Notice.deleteOne({ _id: id(req.params.noticeId), classroom: room._id, ...(!managesClass(req.user, room) && { byUser: req.user._id }) });
   if (!deletedCount) throw notFound('Message not found');
   res.json({ ok: true });
 });

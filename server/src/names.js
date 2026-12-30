@@ -21,6 +21,11 @@ export function soundKey(word) {
 
 const WORD = /[\p{L}\p{M}]+/gu;
 
+/** Phone numbers and email addresses, also with Hindi digits. */
+export const hideContacts = (text) => text
+  .replace(/\S+@\S+/g, '…')
+  .replace(/(?<!\p{Nd})(?:\+?[9९][1१][\s-]?)?[6-9६-९]\p{Nd}{4}[\s-]?\p{Nd}{5}(?!\p{Nd})/gu, '…');
+
 export function hideNames(text, names, replacement = 'एक बच्चा') {
   const keys = new Set(names.flatMap((n) => n.match(WORD) ?? []).filter((w) => w.length > 1).map(soundKey).filter((k) => k.length > 1));
   return text.replace(WORD, (word) => (keys.has(soundKey(word)) ? replacement : word));

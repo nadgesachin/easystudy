@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { randomBytes, randomInt } from 'node:crypto';
 import { ClassRoom, Homework, LuckyCheck, Pairing, SignOff, STAFF } from '../models.js';
 import { bad, HttpError, id, need, notFound, ownClass, startSession, str, visitor } from '../http.js';
-import { addDays, isDay, isOpen, today } from '../dates.js';
+import { addDays, clock, isDay, isOpen, today } from '../dates.js';
 import { chatOn } from '../bot.js';
 import { doubtsOf } from '../doubts.js';
 import { classRecord, className, dayStatus, lastDueDay, weekGoal } from '../status.js';
@@ -94,10 +94,19 @@ panel.get('/classes/:id/panel', viewer, async (req, res) => {
   res.json({ ...(await panelData(room, day)), previousDay: before, nextDay: after?.dueOn ?? null, chat: chatOn() });
 });
 
+const FIX_MINUTES = 10;
+
+/** Children can reach the screen in the break, so without the teacher's own sign-in it changes the latest homework day only. */
+const byScreen = (req) => req.panel?.id === req.params.id;
+async function latestOnly(req, room, day) {
+  if (byScreen(req) && day !== await lastDueDay(room._id)) throw new HttpError(403, 'past_day', 'Earlier days are changed on the teacher’s phone');
+}
+
 panel.post('/classes/:id/lucky', viewer, async (req, res) => {
   const room = await panelClass(req);
   const { day } = req.body;
   if (!isDay(day)) throw bad('Day is not valid');
+  await latestOnly(req, room, day);
   if (isOpen(day)) throw bad('Lucky check opens after sign-off closes', 'still_open');
   const pool = (await panelData(room, day)).students.filter((s) => s.status === 'done').map((s) => s.id);
   if (!pool.length) throw bad('No one has finished homework for this day', 'no_one');
@@ -113,12 +122,15 @@ panel.put('/classes/:id/lucky/:studentId', viewer, async (req, res) => {
   const { day, result } = req.body;
   if (!isDay(day)) throw bad('Day is not valid');
   if (!['passed', 'failed'].includes(result)) throw bad('Result is not valid');
+  await latestOnly(req, room, day);
   const student = id(req.params.studentId);
-  const updated = await LuckyCheck.updateOne(
-    { classroom: room._id, day, 'picks.student': student },
-    { $set: { 'picks.$.result': result } },
-  );
-  if (!updated.matchedCount) throw notFound('This student was not picked');
+  const pick = (await LuckyCheck.findOne({ classroom: room._id, day }).lean())?.picks.find((p) => p.student.equals(student));
+  if (!pick) throw notFound('This student was not picked');
+  // A wrong tap can be put right at once, but nobody turns yesterday's result around on the screen.
+  if (byScreen(req) && pick.result && pick.result !== result && !(clock.now() - pick.at < FIX_MINUTES * 60000)) {
+    throw new HttpError(403, 'result_fixed', 'This result is changed on the teacher’s phone');
+  }
+  await LuckyCheck.updateOne({ classroom: room._id, day, 'picks.student': student }, { $set: { 'picks.$.result': result, 'picks.$.at': clock.now() } });
   const homework = await Homework.find({ classroom: room._id, dueOn: day }).lean();
   const mark = result === 'passed' ? 'verified' : 'not_done';
   // Leave subjects the teacher excused as they are.

@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { Change, ClassRoom, Homework, Notice, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
+import { Access, Change, ClassRoom, Homework, HomeworkFile, LuckyCheck, Notice, Parent, School, SignOff, Student, SupportCase, User } from '../models.js';
 import { bad, handoutPassword, HttpError, id, isObject, LOGIN_DOMAIN, need, newPassword, notFound, ownClass, str } from '../http.js';
 import { addDays, clock, isDay, isOpen, nextSchoolDay, today } from '../dates.js';
 import { beforeJoining, className, statusOf } from '../status.js';
 import { noteChange } from '../changes.js';
+import { accessView } from '../access.js';
 import { weekLoad } from '../load.js';
 import { syncSchools } from '../schools/source.js';
 
@@ -211,7 +212,9 @@ admin.put('/classes/:id', async (req, res) => {
 admin.delete('/classes/:id', async (req, res) => {
   const room = await ownClass(req, req.params.id);
   if (await Student.exists({ classroom: room._id })) throw bad('This class has students, so it cannot be deleted', 'has_students');
-  await Promise.all([Homework.deleteMany({ classroom: room._id }), Notice.deleteMany({ classroom: room._id })]);
+  const homework = await Homework.distinct('_id', { classroom: room._id });
+  await SignOff.deleteMany({ homework: { $in: homework } });
+  await Promise.all([Homework, HomeworkFile, LuckyCheck, Notice].map((m) => m.deleteMany({ classroom: room._id })));
   await ClassRoom.deleteOne({ _id: room._id });
   await noteChange(req, room.school, `Deleted the empty class ${className(room)}`);
   res.json({ ok: true });
@@ -352,4 +355,9 @@ admin.get('/schools/:id/changes', async (req, res) => {
   const school = await ownSchool(req, req.params.id);
   const rows = await Change.find({ school: school._id }).sort('-at').limit(100).lean();
   res.json(rows.map((c) => ({ id: c._id, by: c.by, role: c.role, what: c.what, at: c.at })));
+});
+
+admin.get('/schools/:id/access', async (req, res) => {
+  const school = await ownSchool(req, req.params.id);
+  res.json(accessView(await Access.find({ school: school._id }).sort('-at').limit(100).lean()));
 });

@@ -64,6 +64,7 @@ export function StudentsTab({ id }) {
           {next && <button type="button" className={`btn ${qrDone ? 'primary' : 'outline'}`} disabled={action.busy} onClick={() => showQr(next.parent, next.student)}>Next: {next.parent.name} ({next.student.name})</button>}
           {!qrDone && <><p>Ask the parent to scan this with their own phone, here in front of you. It works once, until {timeText(qr.expiresAt)}.</p>
           <p className="hint">Do not send it home with {qr.student.name}. Whoever scans it becomes the parent.</p>
+          {qr.split && <p className="hint">This parent also has a child in another class. That class teacher shows them a second QR code, and both children come together on the phone.</p>}
           <a href={qr.url} target="_blank" rel="noreferrer">Open the link on this device (for testing)</a></>}
         </Dialog>
       )}

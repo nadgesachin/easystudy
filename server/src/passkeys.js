@@ -64,6 +64,8 @@ export async function verifyRegistration(parent, { challengeId, response }) {
   }
   if (!result.verified) throw failed();
   const { credential } = result.registrationInfo;
+  // Two people with the same key could sign for each other.
+  if (await Parent.exists({ 'passkeys.credentialId': credential.id })) throw failed();
   return {
     credentialId: credential.id,
     publicKey: Buffer.from(credential.publicKey),

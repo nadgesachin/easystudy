@@ -38,6 +38,18 @@ export async function newPassword(value) {
   return bcrypt.hash(password, 10);
 }
 
+const EASY = ['password', 'easystudy', 'qwerty', 'qwertyuiop', 'asdfghjkl', 'admin', 'administrator', 'teacher', 'school', 'welcome', 'iloveyou', 'india', 'bharat', 'letmein', 'abc', 'abcd', 'abcdef', 'abcdefgh', 'namaste', 'test'];
+
+/** For a password that a person chooses: the ones that are guessed first, in general and for this person. */
+export function refuseEasy(value, { name, email }) {
+  const password = String(value).toLowerCase();
+  const [login] = email.split('@');
+  const own = [...name.toLowerCase().split(/[^\p{L}\p{M}]+/u), name.toLowerCase().replace(/[^\p{L}\p{M}]+/gu, ''), login.replace(/[^a-z]+/g, '')];
+  const letters = password.replace(/[^\p{L}\p{M}]+/gu, '');
+  const easy = !letters ? password.length < 12 : [...EASY, ...own].includes(letters) || new Set(password).size < 4 || (login.length > 3 && password.includes(login));
+  if (easy) throw bad('This password is easy to guess. Use three or four words that do not belong together.', 'easy_password');
+}
+
 /**
  * Whose limit to count. Render puts Cloudflare in front, which writes the visitor's own address into this header;
  * without it everybody would seem to come from Cloudflare and share one limit.
@@ -114,6 +126,8 @@ export function classFilter({ role, school, _id }) {
 
 /** Classes out of reach look the same as missing ones. */
 export async function ownClass(req, classId) {
+  // Some routes also let in parents or screens, so the first password is checked here once more.
+  if (req.user.mustChangePassword) throw new HttpError(403, 'change_password', 'Choose your own password first');
   const room = await ClassRoom.findOne({ _id: id(String(classId), 'class'), ...classFilter(req.user) }).populate('school', 'name code');
   if (!room) throw notFound('Class not found');
   return room;
@@ -137,3 +151,4 @@ export const handoutPassword = () => Array.from({ length: 3 }, () => Array.from(
 
 /** Logins without a real mailbox end like this. People may leave the ending out when they sign in. */
 export const LOGIN_DOMAIN = '@easystudy.local';
+export const loginEmail = (typed) => { const email = String(typed).trim().toLowerCase(); return email.includes('@') ? email : email + LOGIN_DOMAIN; };

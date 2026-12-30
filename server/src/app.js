@@ -5,7 +5,8 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { config } from './config.js';
-import { HttpError, loadSession, visitor } from './http.js';
+import { HttpError, loadSession, loginEmail, visitor } from './http.js';
+import { State } from './models.js';
 import { auth } from './routes/auth.js';
 import { admin } from './routes/admin.js';
 import { classes } from './routes/classes.js';
@@ -21,6 +22,8 @@ export function createApp() {
   app.use(helmet({
     contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:'], 'upgrade-insecure-requests': config.production ? [] : null } },
   }));
+  // The classroom screen listens; nothing here ever needs the camera or the place.
+  app.use((_req, res, next) => { res.set('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)'); next(); });
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -29,12 +32,15 @@ export function createApp() {
   api.use((req, _res, next) => { req.body ??= {}; next(); });
   const slowDown = (limit, keyGenerator, more) => rateLimit({ windowMs: 15 * 60 * 1000, limit, keyGenerator, standardHeaders: true, legacyHeaders: false, message: { code: 'too_many', message: 'Too many tries. Please wait 15 minutes.' }, ...more });
   // A whole staff room shares one address, so wrong passwords are counted per login, and per address only far higher.
-  const login = (req) => `${visitor(req)} ${String(req.body.email).trim().toLowerCase().slice(0, 160)}`;
+  const login = (req) => `${visitor(req)} ${loginEmail(req.body.email).slice(0, 160)}`;
   api.use('/auth/login', slowDown(200, visitor, { skipSuccessfulRequests: true }), slowDown(10, login, { skipSuccessfulRequests: true }));
   api.use('/auth/password', slowDown(60, visitor));
   api.use('/system/backup', slowDown(10, visitor));
+  // Each of these writes to the database before anybody has signed in. High, because a whole village can share one address.
+  api.use('/parent/login', slowDown(1000, visitor));
   api.use(loadSession);
   api.get('/health', (_req, res) => res.json({ ok: true }));
+  api.get('/contact', async (_req, res) => res.json({ text: (await State.findById('contact').lean())?.value?.text ?? '' }));
   api.use('/auth', auth);
   api.use('/admin', admin);
   api.use('/system', system);

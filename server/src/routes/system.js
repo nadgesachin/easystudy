@@ -5,7 +5,8 @@ import { config } from '../config.js';
 import { writeBackup } from '../backup.js';
 import { addDays, clock, today } from '../dates.js';
 import { bad, need, str } from '../http.js';
-import { Homework, HomeworkFile, Parent, State } from '../models.js';
+import { Access, Homework, HomeworkFile, LuckyCheck, Notice, Parent, SignOff, State, SupportCase } from '../models.js';
+import { accessView, noteAccess } from '../access.js';
 import { reminderOn } from '../reminder.js';
 
 export const system = Router();
@@ -21,13 +22,18 @@ async function oldFiles() {
   return { files, count: sum?.count ?? 0, bytes: sum?.bytes ?? 0 };
 }
 
+/** Nobody needs a child's homework of the year before last. The main admin decides when it goes, after a backup. */
+const RECORD_DAYS = 400;
+const oldDay = () => addDays(today(), -RECORD_DAYS);
+
 system.get('/', async (_req, res) => {
   const started = Date.now();
   await mongoose.connection.db.command({ ping: 1 });
   const answerMs = Date.now() - started;
-  const [stats, phones, states, old] = await Promise.all([
+  const [stats, phones, states, old, oldHomework, admins] = await Promise.all([
     mongoose.connection.db.stats(), Parent.countDocuments({ 'push.0': { $exists: true } }),
-    State.find({ _id: { $in: ['reminder', 'backup'] } }).lean(), oldFiles(),
+    State.find({ _id: { $in: ['reminder', 'backup', 'contact'] } }).lean(), oldFiles(),
+    Homework.countDocuments({ dueOn: { $lt: oldDay() } }), Access.find({ role: 'admin' }).sort('-at').limit(20).lean(),
   ]);
   const state = Object.fromEntries(states.map((s) => [s._id, { at: s.at, ...s.value }]));
   res.json({
@@ -36,6 +42,7 @@ system.get('/', async (_req, res) => {
     reminder: { on: reminderOn(), time: config.reminderTime, phones, last: state.reminder ?? null },
     backup: state.backup ?? null,
     oldFiles: { days: FILE_DAYS, count: old.count, bytes: old.bytes },
+    oldRecords: { days: RECORD_DAYS, count: oldHomework }, contact: state.contact?.text ?? '', access: accessView(admins),
     awake: config.awake.url ? { from: config.awake.from, to: config.awake.to } : null,
     bot: Boolean(config.openRouter.key), portal: Boolean(config.portalMongoUri), upHours: Math.floor(process.uptime() / 3600),
   });
@@ -50,6 +57,7 @@ system.post('/backup', async (req, res) => {
   res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="easystudy-${today()}.backup"` });
   try {
     const counts = await writeBackup(res, password);
+    await noteAccess(req.user, 'Downloaded a backup of everything');
     await State.updateOne({ _id: 'backup' }, { $set: { at: clock.now(), value: { students: counts.Student } } }, { upsert: true });
   } catch (err) {
     // The headers are gone, so a broken connection is the only way to say that this file is not whole.
@@ -63,4 +71,27 @@ system.delete('/old-files', async (_req, res) => {
   await Homework.updateMany({ file: { $in: files } }, { $unset: { file: 1 } }, { timestamps: false });
   const { deletedCount } = await HomeworkFile.deleteMany({ _id: { $in: files } });
   res.json({ removed: deletedCount });
+});
+
+/** Homework older than this with its signs, files and lucky checks, and the old messages and closed support plans. */
+system.delete('/old-records', async (req, res) => {
+  const before = oldDay();
+  const at = new Date(`${before}T00:00:00+05:30`);
+  const old = await Homework.find({ dueOn: { $lt: before } }).select('file').lean();
+  const homework = old.map((h) => h._id);
+  // The homework goes last: if this stops halfway, the next try finds the rest.
+  await Promise.all([
+    SignOff.deleteMany({ homework: { $in: homework } }), HomeworkFile.deleteMany({ _id: { $in: old.map((h) => h.file).filter(Boolean) } }),
+    LuckyCheck.deleteMany({ day: { $lt: before } }), Notice.deleteMany({ createdAt: { $lt: at } }), SupportCase.deleteMany({ closedAt: { $lt: at } }),
+  ]);
+  const { deletedCount } = await Homework.deleteMany({ _id: { $in: homework } });
+  await noteAccess(req.user, 'Removed old records');
+  res.json({ removed: deletedCount });
+});
+
+/** Whom parents can ask about their data. Shown on the privacy page. */
+system.put('/contact', async (req, res) => {
+  const text = str(req.body.text, 'Contact', { optional: true, max: 200 });
+  await State.updateOne({ _id: 'contact' }, { $set: { at: clock.now(), value: { text } } }, { upsert: true });
+  res.json({ ok: true });
 });

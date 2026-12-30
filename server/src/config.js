@@ -1,6 +1,7 @@
 import 'dotenv/config';
 
-const production = process.env.NODE_ENV === 'production';
+// Render counts too: without NODE_ENV the portal would sign cookies with the key that is printed below.
+const production = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
 // Render gives its own address in RENDER_EXTERNAL_URL.
 const origin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
 

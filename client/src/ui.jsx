@@ -73,7 +73,7 @@ export function PasswordForm({ currentLabel = 'Current password', onDone }) {
   return (
     <form onSubmit={submit}>
       <Field label={currentLabel}><input name="current" type="password" autoComplete="current-password" required /></Field>
-      <Field label="New password" hint="At least 8 characters"><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
+      <Field label="New password" hint="At least 8 characters, for example three words that do not belong together. Not your name."><input name="password" type="password" autoComplete="new-password" required minLength="8" /></Field>
       <ErrorNote>{error?.message}</ErrorNote>
       <button className="btn primary" disabled={busy}>Change password</button>
     </form>

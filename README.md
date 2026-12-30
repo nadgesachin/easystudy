@@ -93,6 +93,17 @@ Main admin locked out? On the server set `ADMIN_RESET_PASSWORD` (`ADMIN_EMAIL` m
 
 `/privacy` tells parents in Hindi and English what is kept and who sees it, and is linked where they register. There a parent can also take back their permission: their phones and reminders go at once, and the paper diary takes over. The school should read that page before the first parent registers. `/help` has short guides for parents, teachers and the school admin.
 
+The main admin writes on the **System** page whom parents can ask about their data; it appears on `/privacy`. There, too, homework older than 400 days can be removed with its signs and files. The school's **Report** page lists who signed in and who opened a list of children; those lines leave after 400 days.
+
+India's data protection rules (DPDP Rules 2025) apply to schools in full from May 2027. They ask for a parent's permission before a child's data is used, so collect permission slips before entering real names, and tell the parents and the Data Protection Board without delay if data ever leaks.
+
+## Security
+
+- A new QR code opens only the children the teacher manages. A parent with a child in another class gets a second code from that teacher.
+- Messages about one child are seen by the class teacher, not by subject teachers.
+- A classroom screen changes the lucky check of the latest homework day only.
+- Passwords that are easy to guess are refused. After 10 wrong ones a login waits 15 minutes on that connection.
+
 ## Evening reminder
 
 Parents turn it on from their homework page. At `REMINDER_TIME` (7:30 PM India time) the server sends one message a day, only to parents who still have homework to sign. The message never names the child.

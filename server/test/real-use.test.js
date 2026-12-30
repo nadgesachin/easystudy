@@ -133,15 +133,16 @@ test('the evening round is noted for the System page', async () => {
 test('a locked-out main admin gets one new password, once', async () => {
   config.firstAdmin = { email: 'admin@demo.test', password: '' };
   config.adminReset = 'reset-password-1';
+  const { passwordHash } = await User.findOne({ email: 'admin@demo.test' });
   try {
     await firstStart();
     const agent = app.client();
     await agent.post('/api/auth/login').send({ email: 'admin@demo.test', password: 'reset-password-1' }).expect(200);
     await agent.get('/api/system').expect(403); // an own password comes first
-    await agent.post('/api/auth/password').send({ current: 'reset-password-1', password: DEMO_PASSWORD }).expect(200);
+    await agent.post('/api/auth/password').send({ current: 'reset-password-1', password: 'kite river seven' }).expect(200);
     await firstStart(); // the value is still set at the next start
-    await app.signIn('admin@demo.test');
-  } finally { config.adminReset = ''; }
+    await app.client().post('/api/auth/login').send({ email: 'admin@demo.test', password: 'kite river seven' }).expect(200);
+  } finally { config.adminReset = ''; await User.updateOne({ email: 'admin@demo.test' }, { $set: { passwordHash }, $unset: { mustChangePassword: 1 } }); }
 });
 
 test('a backup goes back into an empty database exactly, and only with its password', async () => {

@@ -3,17 +3,16 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { findChild, understand } from '../bot/commands.js';
 import { line } from '../bot/lines.js';
-import { canListen, hush, listen, say, useHasVoice } from '../bot/speech.js';
+import { canListen, hush, listen, say, useVoices, useVoiceSettings } from '../bot/speech.js';
+import { spokenIn } from '../bot/voices.js';
+import { LANGUAGES, VoiceDialog } from '../bot/VoiceDialog.jsx';
 import { Confetti, CountUp, SubjectIcon, subjectLook } from '../fx.jsx';
 import { dayName } from '../lang.jsx';
 import { Kite, Sky } from '../sky.jsx';
 import { Dialog, ErrorNote, Goal, Loading, Notebook, useAction, useLoad } from '../ui.jsx';
 
 const HISTORY = 6;
-const VOICE = 'bot-voice';
-const savedVoice = () => {
-  try { return localStorage.getItem(VOICE) === 'en' ? 'en' : 'hi'; } catch { return 'hi'; }
-};
+const SPEED_STEPS = ['slow', 'normal', 'fast'];
 
 const doubtText = (d) => `${d.subject}, ${d.questions.length ? `question ${d.questions.join(', ')}` : d.title}`;
 
@@ -22,7 +21,12 @@ export function Panel({ device = null }) {
   const params = useParams();
   const id = device ?? params.id;
   // The screen is in English. The bot's voice is chosen on the panel.
-  const [voice, setVoice] = useState(savedVoice);
+  const [settings, setSettings] = useVoiceSettings();
+  const voices = useVoices();
+  const voice = settings.lang;
+  const spoken = spokenIn(voice, voices);
+  const hasVoice = !voices.known || voices[voice].length > 0;
+  const [tuning, setTuning] = useState(false);
   const [day, setDay] = useState(null);
   const { data, error, reload } = useLoad(`/classes/${id}/panel${day ? `?day=${day}` : ''}`);
   const [scene, setScene] = useState('kites'); // kites, question or rest
@@ -39,15 +43,8 @@ export function Panel({ device = null }) {
   const again = useRef(null); // the last words, for "say that again"
   const topic = useRef(null); // the last command, for "one more"
   const action = useAction();
-  const hasVoice = useHasVoice(voice);
 
   const quiet = () => { hush(); setTalking(false); };
-
-  const switchVoice = () => {
-    const next = voice === 'hi' ? 'en' : 'hi';
-    setVoice(next);
-    try { localStorage.setItem(VOICE, next); } catch { /* private window: keep it for this visit only */ }
-  };
 
   // Keep the list fresh while it hangs on the wall.
   useEffect(() => {
@@ -67,7 +64,7 @@ export function Panel({ device = null }) {
   // A new day or voice starts clean.
   useEffect(() => {
     quiet(); setSaid(null); setScene('kites'); given.current.clear(); again.current = null; topic.current = null;
-    if (greet.current) { greet.current = false; const words = line(`voice_${voice}`); setSaid(words.en); say(words[voice], { rate: 0.95, pitch: 1.25 }); }
+    if (greet.current) { greet.current = false; const words = line(`voice_${voice}`); setSaid(words.en); say(words[spoken]); }
   }, [data?.day, voice]);
 
   if (!data) return <Loading error={error} signIn={device ? '/panel' : '/staff'} />;
@@ -88,7 +85,7 @@ export function Panel({ device = null }) {
     again.current = [words, show];
     setSaid(show);
     setTalking(true);
-    const finished = await say(words, { rate: 0.95, pitch: 1.25 });
+    const finished = await say(words);
     if (finished) setTalking(false);
     return finished;
   };
@@ -96,7 +93,7 @@ export function Panel({ device = null }) {
   const tell = (name, { names, ...values } = {}) => {
     const words = line(name, { ...values, names: '{names}' });
     const show = names?.length > 60 ? words.en.replace('{names}', '…').replace('….', '…') : words.en.replace('{names}', names);
-    return speak(words[voice].replace('{names}', names), show);
+    return speak(words[spoken].replace('{names}', names), show);
   };
 
   const readDone = () => {
@@ -169,7 +166,18 @@ export function Panel({ device = null }) {
     tell('lucky', { names: namesOf(picks) });
   });
   const count = () => (data.open ? tell('open') : tell('count', { n: counts.done, total: counted, left: counts.not_done, unsigned: counts.unsigned }));
-  const speakIn = (next) => { if (next === voice) tell(`voice_${voice}`); else { greet.current = true; switchVoice(); } };
+  const speakIn = (next) => {
+    if (voices.known && !voices[next].length) return tell(`missing_${next}`);
+    if (next === voice) return tell(`voice_${voice}`);
+    greet.current = true;
+    return setSettings({ lang: next });
+  };
+  const speed = (step) => {
+    const next = SPEED_STEPS[SPEED_STEPS.indexOf(settings.speed) + step];
+    if (!next) return tell(step < 0 ? 'slowest' : 'fastest');
+    setSettings({ speed: next });
+    return tell(step < 0 ? 'slower' : 'faster');
+  };
   const goTo = (d) => (d ? setDay(d) : tell('noDay'));
 
   const chat = (words) => action.run(async () => {
@@ -201,7 +209,9 @@ export function Panel({ device = null }) {
       case 'count': return count();
       case 'hindi': return speakIn('hi');
       case 'english': return speakIn('en');
-      case 'thanks': case 'who': case 'how': case 'help': case 'bye': return tell(command.type);
+      case 'slower': return speed(-1);
+      case 'faster': return speed(1);
+      case 'louder': case 'thanks': case 'who': case 'how': case 'help': case 'bye': return tell(command.type);
       case 'stop': return quiet();
       case 'hello': return tell('hello');
       case 'done': return readDone();
@@ -261,7 +271,7 @@ export function Panel({ device = null }) {
         <div className="row">
           <button type="button" className="btn ghost-light" disabled={!data.previousDay} onClick={() => goTo(data.previousDay)}>← Previous day</button>
           <button type="button" className="btn ghost-light" disabled={!data.nextDay} onClick={() => goTo(data.nextDay)}>Next day →</button>
-          <button type="button" className="btn ghost-light" onClick={switchVoice}>Bot voice: {voice === 'hi' ? 'Hindi' : 'English'}</button>
+          <button type="button" className="btn ghost-light" onClick={() => { quiet(); setTuning(true); }}>Bot voice: {LANGUAGES[voice]}</button>
         </div>
       </header>
       <main>
@@ -333,7 +343,11 @@ export function Panel({ device = null }) {
               <button type="submit" className="btn light big" disabled={action.busy || !text.trim()}>Ask</button>
               {canListen && <small className="light-note">To understand speech, the browser may send the sound to its maker’s servers.</small>}
             </form>
-            {!hasVoice && <small className="light-note">This panel has no {voice === 'hi' ? 'Hindi' : 'English'} voice, so the bot may stay silent. Add one in the device’s text-to-speech settings.</small>}
+            {(!hasVoice || voices.trouble) && (
+              <button type="button" className="voice-note" onClick={() => { quiet(); setTuning(true); }}>
+                {hasVoice ? 'The bot could not speak just now.' : `This panel has no ${LANGUAGES[voice]} voice, so the bot ${spoken === voice ? 'only writes' : `speaks ${LANGUAGES[spoken]}`}.`} <b>See what to do</b>
+              </button>
+            )}
         </div>
         <Goal goal={data.goal} />
       </footer>
@@ -353,6 +367,7 @@ export function Panel({ device = null }) {
           <ErrorNote>{action.error?.message}</ErrorNote>
         </Dialog>
       )}
+      {tuning && <VoiceDialog settings={settings} change={setSettings} voices={voices} onTry={() => tell('tryVoice')} onClose={() => { quiet(); setTuning(false); }} />}
       {activity && (
         <Dialog wide title={activity.student?.name ?? 'A mission for the class'} onClose={() => { quiet(); setActivity(null); }}>
           <p className="activity">{activity.text}</p>

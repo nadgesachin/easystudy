@@ -58,11 +58,16 @@ const W = {
   hard: group('mushkil muskil kathin hard difficult मुश्किल कठिन'),
   asked: group('sawal savaal question questions prashn सवाल प्रश्न'),
   kites: group('patang patange patangen kite kites aasman asman sky पतंग पतंगें आसमान'),
+  voice: group('voice awaaz aawaz awaz volume sound आवाज़ आवाज'),
+  slow: group('dhire dheere dhime dheeme aahista ahista aaram slow slower slowly धीरे धीमे आहिस्ता'),
+  fast: group('tez tej tezi fast faster quickly jaldi तेज़ तेज जल्दी'),
+  loud: group('zor jor zorse loud louder loudly ooncha uncha oonchi unchi badhao ज़ोर जोर ऊँचा ऊँची बढ़ाओ'),
+  dont: group('mat itna itne itni not dont too मत'),
   moves: group('jao ja jana go chalo din day dino days'),
 };
 
 /** Small words that say nothing about the topic. */
-const SMALL = group(`ne ka ki ke ko se hai hain he ho hoo hu hun hi bhi to tha the thi aaj ab abhi kal please plz zara jara na bhai yaar ji sir madam
+const SMALL = group(`thoda thodi thode little bit more normal speed so ne ka ki ke ko se hai hain he ho hoo hu hun hi bhi to tha the thi aaj ab abhi kal please plz zara jara na bhai yaar ji sir madam
   unka unke unki unko inka inke mujhe mujhko hume humein hamein hamare me mein mai main par pe wale walon walo wala the has have is are was were it to of in on by for today a an i my out all their them they do that this and
   aaya aaye aayi gaya gaye gayi kar karo karna karne lo le liya de do dena kare karen kab sa dijiye kijiye raho hona koi kuch ek one baar bar kaha kahan bola boli laye raha rahe
   kaam roll number numbers no nambar name draw time hafte week udi udti ud जाओ कहाँ हूँ यू नंबर रोल`);
@@ -98,6 +103,9 @@ const COMMANDS = [
   ['praise', (h) => h.has('praise')],
   ['hindi', (h) => h.ours && h.length <= 5 && h.has('hindi', 'speak') && !h.any('homework')],
   ['english', (h) => h.ours && h.length <= 5 && h.has('english', 'speak') && !h.any('homework')],
+  ['louder', (h) => h.ours && h.length <= 6 && !h.any(...TOPICS) && ((h.has('loud') && h.any('speak', 'voice')) || (h.has('voice', 'fast') && !h.any('dont')))],
+  ['slower', (h) => h.ours && h.length <= 6 && !h.any(...TOPICS) && ((h.has('slow') && !h.any('dont')) || h.has('fast', 'dont'))],
+  ['faster', (h) => h.ours && h.length <= 6 && !h.any(...TOPICS) && ((h.has('fast') && !h.any('dont')) || h.has('slow', 'dont'))],
   ['thanks', (h) => h.has('thanks') && h.length <= 5],
   ['bye', (h) => h.ours && (h.has('bye') || h.has('good', 'night'))],
   ['who', (h) => h.ours && h.has('you') && h.any('who', 'list') && !h.any('homework', 'work', 'read')],

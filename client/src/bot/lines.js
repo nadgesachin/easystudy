@@ -34,6 +34,15 @@ const LINES = {
   tapKite: [['शाबाशी देने के लिए आसमान में किसी पतंग को छुओ, या मुझे उसका नाम फिर से बताओ!', 'To praise someone, tap a kite in the sky, or tell me the name again!']],
   voice_hi: [['ठीक है! अब मैं हिंदी में बोलूँगा।', 'Okay! I will speak Hindi now.']],
   voice_en: [['ठीक है! अब मैं अंग्रेज़ी में बोलूँगा।', 'Okay! I will speak English now.']],
+  // Said in the other language, because the one asked for has no voice.
+  missing_hi: [['इस पैनल में हिंदी आवाज़ नहीं है। ऊपर बॉट वॉइस दबाकर देखो, कैसे जोड़ते हैं।', 'No Hindi voice here yet. Tap Bot voice to add one.']],
+  missing_en: [['इस पैनल में अंग्रेज़ी आवाज़ नहीं है। ऊपर बॉट वॉइस दबाकर देखो, कैसे जोड़ते हैं।', 'No English voice here yet. Tap Bot voice to add one.']],
+  slower: [['ठीक है, अब मैं आराम से बोलूँगा।', 'Okay, I will speak slowly now.']],
+  slowest: [['इससे धीरे बोला तो मुझे नींद आ जाएगी!', 'Any slower and I will fall asleep!']],
+  faster: [['ठीक है, अब मैं थोड़ा तेज़ बोलूँगा।', 'Okay, I will speak a little faster now.']],
+  fastest: [['इससे तेज़ बोला तो मेरे पन्ने उड़ जाएँगे!', 'Any faster and my pages will fly away!']],
+  louder: [['मैं पूरा ज़ोर लगा रहा हूँ! पैनल की आवाज़ बढ़ा दो।', 'This is my loudest! Please turn up the volume of the panel.']],
+  tryVoice: [['नमस्ते! मैं कॉपी भाई हूँ। क्या मेरी आवाज़ साफ़ आ रही है?', 'Hello! I am Copy Bhai. Can you hear me clearly?']],
   open: [['अभी साइन-ऑफ चालू है। पक्की लिस्ट सुबह बताऊँगा।', 'Sign-off is still open. I will read the final list in the morning.']],
   allDone: [
     ['कमाल कर दिया! सबका होमवर्क पूरा। आज तो मैं नाचूँगा!', 'Amazing! Everyone finished. Today I will dance!'],

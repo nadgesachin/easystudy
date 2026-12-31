@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
-import { understand } from '../bot/commands.js';
+import { findChild, understand } from '../bot/commands.js';
 import { line } from '../bot/lines.js';
 import { canListen, hush, listen, say, useHasVoice } from '../bot/speech.js';
 import { Confetti, CountUp, SubjectIcon, subjectLook } from '../fx.jsx';
@@ -35,6 +35,9 @@ export function Panel({ device = null }) {
   const [text, setText] = useState('');
   const history = useRef([]);
   const given = useRef(new Set());
+  const greet = useRef(false); // asked in words to change the voice, so the new voice answers
+  const again = useRef(null); // the last words, for "say that again"
+  const topic = useRef(null); // the last command, for "one more"
   const action = useAction();
   const hasVoice = useHasVoice(voice);
 
@@ -62,7 +65,10 @@ export function Panel({ device = null }) {
   }, []);
   useEffect(() => () => ear?.stop(), [ear]);
   // A new day or voice starts clean.
-  useEffect(() => { quiet(); setSaid(null); setScene('kites'); given.current.clear(); }, [data?.day, voice]);
+  useEffect(() => {
+    quiet(); setSaid(null); setScene('kites'); given.current.clear(); again.current = null; topic.current = null;
+    if (greet.current) { greet.current = false; const words = line(`voice_${voice}`); setSaid(words.en); say(words[voice], { rate: 0.95, pitch: 1.25 }); }
+  }, [data?.day, voice]);
 
   if (!data) return <Loading error={error} signIn={device ? '/panel' : '/staff'} />;
   if (!data.day) return <div className="panel"><Sky /><main className="center light"><Notebook /><h1>No homework yet</h1>{!device && <Link className="btn accent big" to={`/class/${id}`}>Give homework</Link>}</main></div>;
@@ -79,6 +85,7 @@ export function Panel({ device = null }) {
   const namesOf = (list) => list.map((s) => s.name).join(', ');
 
   const speak = async (words, show = words) => {
+    again.current = [words, show];
     setSaid(show);
     setTalking(true);
     const finished = await say(words, { rate: 0.95, pitch: 1.25 });
@@ -130,14 +137,21 @@ export function Panel({ device = null }) {
     return tell('question', { work: doubts.slice(0, 2).map(doubtText).join('. ') });
   };
   // Without names, an answer to a roll number would tell the class who has not finished. So every number gets the same one.
-  const praiseFor = (rollNo) => {
+  const praiseFor = ({ rollNo, words, all, someone }) => {
+    // The sky names the children who finished, so a name from there tells nothing new. For any other name the answer is the same.
+    const child = !rollNo && findChild(data.names ? data.students : done, words);
+    if (child) return praise(child);
+    if (someone) return tell('tapKite');
+    if (all) { setParty((n) => n + 1); return tell('praiseAll'); }
     if (rollNo && !data.names) return tell('notHere');
     if (!rollNo) return done.length ? praise(done[Math.floor(Math.random() * done.length)]) : tell('none');
     const student = data.students.find((s) => s.rollNo === rollNo);
     return student ? praise(student) : tell('noRoll');
   };
-  const activityFor = (rollNo) => {
-    if (!data.names) return giveActivity();
+  const activityFor = ({ rollNo, words, all }) => {
+    if (!data.names || all) return giveActivity();
+    const named = !rollNo && findChild(data.students, words);
+    if (named) return named.status === 'unsigned' ? askNotebook(named) : giveActivity(named);
     if (rollNo) {
       const student = data.students.find((s) => s.rollNo === rollNo);
       if (!student) return tell('noRoll');
@@ -154,6 +168,8 @@ export function Panel({ device = null }) {
     setLucky(true);
     tell('lucky', { names: namesOf(picks) });
   });
+  const count = () => (data.open ? tell('open') : tell('count', { n: counts.done, total: counted, left: counts.not_done, unsigned: counts.unsigned }));
+  const speakIn = (next) => { if (next === voice) tell(`voice_${voice}`); else { greet.current = true; switchVoice(); } };
   const goTo = (d) => (d ? setDay(d) : tell('noDay'));
 
   const chat = (words) => action.run(async () => {
@@ -169,9 +185,23 @@ export function Panel({ device = null }) {
     }
   });
 
+  /** "One more" goes on with what the bot did last. */
+  const more = (words) => {
+    if (topic.current === 'chat' && data.chat) return chat(words);
+    if (topic.current === 'activity') return giveActivity(activity?.student);
+    return topic.current === 'praise' ? praiseFor({}) : tell('joke');
+  };
+
   const ask = (words) => {
     const command = understand(words);
+    if (!['more', 'repeat', 'stop'].includes(command.type)) topic.current = command.type;
     switch (command.type) {
+      case 'more': return more(words);
+      case 'repeat': return again.current ? speak(...again.current) : tell('help');
+      case 'count': return count();
+      case 'hindi': return speakIn('hi');
+      case 'english': return speakIn('en');
+      case 'thanks': case 'who': case 'how': case 'help': case 'bye': return tell(command.type);
       case 'stop': return quiet();
       case 'hello': return tell('hello');
       case 'done': return readDone();
@@ -180,8 +210,8 @@ export function Panel({ device = null }) {
       case 'kites': return showKites();
       case 'question': return showQuestion();
       case 'lucky': return openLucky();
-      case 'activity': return activityFor(command.rollNo);
-      case 'praise': return praiseFor(command.rollNo);
+      case 'activity': return activityFor(command);
+      case 'praise': return praiseFor(command);
       case 'homework': return tell('homework', { work: data.homework.map((h) => `${h.subject}, ${h.title}`).join('. ') });
       case 'goal': return tell('goal', data.goal);
       case 'previous': return goTo(data.previousDay);
@@ -295,7 +325,7 @@ export function Panel({ device = null }) {
               {doubts.length > 0 && scene !== 'question' && <button type="button" className="btn light big" onClick={showQuestion}>Stuck questions</button>}
               {!data.open && !allDone && scene !== 'rest' && <button type="button" className="btn light big" onClick={readRest}>Still to finish</button>}
               <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>Lucky check</button>
-              <button type="button" className="btn light big" onClick={() => tell('joke')}>Joke</button>
+              <button type="button" className="btn light big" onClick={() => { topic.current = 'joke'; tell('joke'); }}>Joke</button>
             </div>
             <form className="ask" onSubmit={send}>
               {canListen && <button type="button" className={`btn big ${ear ? 'danger' : 'accent'}`} onClick={hear}>{ear ? 'Stop' : 'Speak'}</button>}

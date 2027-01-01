@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { findChild, understand } from '../bot/commands.js';
+import { gradeOf, mark, newMatch, nextRound } from '../bot/games.js';
+import { GameMenu, GameScene, TEAMS } from '../bot/GameScene.jsx';
 import { line } from '../bot/lines.js';
 import { canListen, hush, listen, say, useVoices, useVoiceSettings } from '../bot/speech.js';
 import { spokenIn } from '../bot/voices.js';
@@ -29,7 +31,8 @@ export function Panel({ device = null }) {
   const [tuning, setTuning] = useState(false);
   const [day, setDay] = useState(null);
   const { data, error, reload } = useLoad(`/classes/${id}/panel${day ? `?day=${day}` : ''}`);
-  const [scene, setScene] = useState('kites'); // kites, question or rest
+  const [scene, setScene] = useState('kites'); // kites, question, rest or game
+  const [match, setMatch] = useState(null); // the class game that is on; null shows the list of games
   const [party, setParty] = useState(0);
   const [lucky, setLucky] = useState(false);
   const [activity, setActivity] = useState(null);
@@ -39,6 +42,7 @@ export function Panel({ device = null }) {
   const [text, setText] = useState('');
   const history = useRef([]);
   const given = useRef(new Set());
+  const asked = useRef(new Set()); // riddles and sums this class already had
   const greet = useRef(false); // asked in words to change the voice, so the new voice answers
   const again = useRef(null); // the last words, for "say that again"
   const topic = useRef(null); // the last command, for "one more"
@@ -63,7 +67,7 @@ export function Panel({ device = null }) {
   useEffect(() => () => ear?.stop(), [ear]);
   // A new day or voice starts clean.
   useEffect(() => {
-    quiet(); setSaid(null); setScene('kites'); given.current.clear(); again.current = null; topic.current = null;
+    quiet(); setSaid(null); setScene('kites'); setMatch(null); given.current.clear(); again.current = null; topic.current = null;
     if (greet.current) { greet.current = false; const words = line(`voice_${voice}`); setSaid(words.en); say(words[spoken]); }
   }, [data?.day, voice]);
 
@@ -193,6 +197,27 @@ export function Panel({ device = null }) {
     }
   });
 
+  // The class games. Two teams take turns, and what the bot says is also what the class reads.
+  const play = { lang: spoken, grade: gradeOf(data.className), used: asked.current };
+  const both = (team, { say, answer }) => ({ teamHi: TEAMS[team].hi, teamEn: TEAMS[team].en, askHi: say.hi, askEn: say.en, answerHi: answer.hi, answerEn: answer.en });
+  const askTeam = (next) => { setScene('game'); setMatch(next); return tell('turn', both(next.turn, next.round)); };
+  const openGames = () => { setMatch(null); setScene('game'); return tell('games'); };
+  const startGame = (game) => askTeam(newMatch(game, play));
+  const nextQuestion = () => askTeam(nextRound(match, play));
+  const giveHint = () => {
+    if (match.result !== null || !match.round.hint) return tell('noHint');
+    setMatch({ ...match, hinted: true });
+    return tell('hint', { hintHi: match.round.hint.hi, hintEn: match.round.hint.en });
+  };
+  const markTeam = (right, picked) => {
+    if (match.result !== null) return undefined;
+    const next = mark(match, right, picked);
+    setMatch(next);
+    if (right) setParty((n) => n + 1);
+    const word = match.round.letter ? 'Word' : '';
+    return tell(next.winner !== null ? 'wins' : `${right ? 'right' : 'wrong'}${word}`, both(match.turn, match.round));
+  };
+
   /** "One more" goes on with what the bot did last. */
   const more = (words) => {
     if (topic.current === 'chat' && data.chat) return chat(words);
@@ -202,6 +227,15 @@ export function Panel({ device = null }) {
 
   const ask = (words) => {
     const command = understand(words);
+    const game = scene === 'game' ? match : null;
+    if (game) {
+      // A number that is said or typed answers the sum.
+      const number = game.round.options && game.result === null && words.trim().match(/^\p{Nd}+$/u)?.[0].replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x966);
+      if (number) return markTeam(Number(number) === game.round.right, Number(number));
+      if (['more', 'next'].includes(command.type)) return nextQuestion();
+      if (['right', 'wrong', 'answer'].includes(command.type)) return markTeam(command.type === 'right');
+      if (command.type === 'hint') return giveHint();
+    }
     if (!['more', 'repeat', 'stop'].includes(command.type)) topic.current = command.type;
     switch (command.type) {
       case 'more': return more(words);
@@ -212,6 +246,8 @@ export function Panel({ device = null }) {
       case 'slower': return speed(-1);
       case 'faster': return speed(1);
       case 'louder': case 'thanks': case 'who': case 'how': case 'help': case 'bye': return tell(command.type);
+      case 'games': return openGames();
+      case 'riddle': case 'tables': case 'letters': return startGame(command.type);
       case 'stop': return quiet();
       case 'hello': return tell('hello');
       case 'done': return readDone();
@@ -282,6 +318,8 @@ export function Panel({ device = null }) {
                 <li key={s.id} style={{ '--i': i }}><button type="button" onClick={() => praise(s)}><Kite n={i} /><b>{s.name.split(' ')[0]}</b></button></li>
               ))}</ul>
             )}
+            {scene === 'game' && !match && <GameMenu onPick={startGame} />}
+            {scene === 'game' && match && <GameScene match={match} lang={spoken} onHint={giveHint} onMark={markTeam} onNext={nextQuestion} onMenu={openGames} />}
             {scene === 'question' && (
               <section>
                 <h2>Let’s solve it together</h2>
@@ -335,6 +373,7 @@ export function Panel({ device = null }) {
               {doubts.length > 0 && scene !== 'question' && <button type="button" className="btn light big" onClick={showQuestion}>Stuck questions</button>}
               {!data.open && !allDone && scene !== 'rest' && <button type="button" className="btn light big" onClick={readRest}>Still to finish</button>}
               <button type="button" className="btn accent big" disabled={data.open || action.busy} onClick={openLucky}>Lucky check</button>
+              {scene !== 'game' && <button type="button" className="btn light big" onClick={openGames}>Games</button>}
               <button type="button" className="btn light big" onClick={() => { topic.current = 'joke'; tell('joke'); }}>Joke</button>
             </div>
             <form className="ask" onSubmit={send}>

@@ -132,6 +132,10 @@ Copy Bhai reads who finished, praises, gives an activity from the teacher's list
 - Free chat works when `OPENROUTER_API_KEY` is set. The class list and the homework results are never sent. Names in the teacher's message are removed when they sound like a name on the class list, which can miss an unusual spelling.
 - Listening uses the browser's own speech service, which may send the sound to the browser maker's servers.
 
+### Class games
+
+**Games** on the panel (or "paheli pucho", "maths quiz", "antakshari khelo") starts riddles, a number quiz or antakshari for two teams. The first with 5 points wins. The sums follow the class: adding in class 1, then tables. Riddles and letters are in `client/src/bot/gameList.js`, the rules in `games.js`. Nothing is saved, no child is named, and no OpenRouter key is needed.
+
 ## Not built yet
 
 SMS or WhatsApp messages to each parent.

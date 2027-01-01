@@ -43,6 +43,30 @@ const LINES = {
   fastest: [['इससे तेज़ बोला तो मेरे पन्ने उड़ जाएँगे!', 'Any faster and my pages will fly away!']],
   louder: [['मैं पूरा ज़ोर लगा रहा हूँ! पैनल की आवाज़ बढ़ा दो।', 'This is my loudest! Please turn up the volume of the panel.']],
   tryVoice: [['नमस्ते! मैं कॉपी भाई हूँ। क्या मेरी आवाज़ साफ़ आ रही है?', 'Hello! I am Copy Bhai. Can you hear me clearly?']],
+  // {teamHi} and {answerHi} go into the Hindi line, {teamEn} and {answerEn} into the English one.
+  games: [['चलो खेलते हैं! पहेली, नंबर क्विज़ या अंताक्षरी?', 'Let’s play! Riddles, number quiz or antakshari?']],
+  turn: [
+    ['टीम {teamHi}, तैयार? {askHi}', '{teamEn} team, ready? {askEn}'],
+    ['अब बारी है टीम {teamHi} की! {askHi}', 'Now it is the {teamEn} team! {askEn}'],
+  ],
+  hint: [['लो, एक इशारा। {hintHi}', 'Here is a hint. {hintEn}']],
+  noHint: [['इसमें इशारा नहीं है। मिलकर सोचो!', 'There is no hint for this one. Think together!']],
+  right: [
+    ['शाबाश टीम {teamHi}! जवाब है {answerHi}। एक पॉइंट तुम्हारा!', 'Well done, {teamEn} team! The answer: {answerEn}. One point for you!'],
+    ['एकदम सही! {answerHi}। टीम {teamHi} की पतंग ऊपर चली!', 'Quite right! {answerEn}. The {teamEn} kite goes up!'],
+  ],
+  rightWord: [
+    ['वाह टीम {teamHi}! एक पॉइंट तुम्हारा!', 'Wow, {teamEn} team! One point for you!'],
+    ['क्या बात है! टीम {teamHi} की पतंग ऊपर चली!', 'Lovely! The {teamEn} kite goes up!'],
+  ],
+  wrong: [
+    ['कोई बात नहीं! जवाब था {answerHi}। अगली बार पक्का!', 'No problem! The answer: {answerEn}. Next time you will get it!'],
+    ['अच्छी कोशिश! सही जवाब है {answerHi}।', 'Good try! The right answer: {answerEn}.'],
+  ],
+  wrongWord: [['कोई बात नहीं! ऐसा बोल सकते थे: {answerHi}।', 'No problem! You could have said: {answerEn}.']],
+  wins: [
+    ['टीम {teamHi} जीत गई! और दूसरी टीम ने भी कमाल खेला। सबके लिए तालियाँ!', 'The {teamEn} team wins! And the other team played so well. A clap for everyone!'],
+  ],
   open: [['अभी साइन-ऑफ चालू है। पक्की लिस्ट सुबह बताऊँगा।', 'Sign-off is still open. I will read the final list in the morning.']],
   allDone: [
     ['कमाल कर दिया! सबका होमवर्क पूरा। आज तो मैं नाचूँगा!', 'Amazing! Everyone finished. Today I will dance!'],

@@ -63,11 +63,19 @@ const W = {
   fast: group('tez tej tezi fast faster quickly jaldi तेज़ तेज जल्दी'),
   loud: group('zor jor zorse loud louder loudly ooncha uncha oonchi unchi badhao ज़ोर जोर ऊँचा ऊँची बढ़ाओ'),
   dont: group('mat itna itne itni not dont too मत'),
+  play: group('game games khel khelo khelte khelenge khelna play quiz khelein गेम खेल खेलो'),
+  riddle: group('paheli paheliyan pahelian riddle riddles bujho पहेली पहेलियाँ बूझो'),
+  tables: group('pahada pahade table tables maths math ganit पहाड़ा पहाड़े टेबल गणित'),
+  letters: group('antakshari antakshri antaksari akshar letter letters अंताक्षरी अंत्याक्षरी अक्षर'),
+  answer: group('jawab javab uttar answer जवाब उत्तर'),
+  hint: group('hint ishara sanket clue हिंट इशारा'),
+  right: group('sahi right correct सही'),
+  wrong: group('galat wrong incorrect गलत ग़लत'),
   moves: group('jao ja jana go chalo din day dino days'),
 };
 
 /** Small words that say nothing about the topic. */
-const SMALL = group(`thoda thodi thode little bit more normal speed so ne ka ki ke ko se hai hain he ho hoo hu hun hi bhi to tha the thi aaj ab abhi kal please plz zara jara na bhai yaar ji sir madam
+const SMALL = group(`bilkul ekdam pucho puchho poocho puch ask lagao chalo chalao lets पूछो thoda thodi thode little bit more normal speed so ne ka ki ke ko se hai hain he ho hoo hu hun hi bhi to tha the thi aaj ab abhi kal please plz zara jara na bhai yaar ji sir madam
   unka unke unki unko inka inke mujhe mujhko hume humein hamein hamare me mein mai main par pe wale walon walo wala the has have is are was were it to of in on by for today a an i my out all their them they do that this and
   aaya aaye aayi gaya gaye gayi kar karo karna karne lo le liya de do dena kare karen kab sa dijiye kijiye raho hona koi kuch ek one baar bar kaha kahan bola boli laye raha rahe
   kaam roll number numbers no nambar name draw time hafte week udi udti ud जाओ कहाँ हूँ यू नंबर रोल`);
@@ -106,6 +114,15 @@ const COMMANDS = [
   ['louder', (h) => h.ours && h.length <= 6 && !h.any(...TOPICS) && ((h.has('loud') && h.any('speak', 'voice')) || (h.has('voice', 'fast') && !h.any('dont')))],
   ['slower', (h) => h.ours && h.length <= 6 && !h.any(...TOPICS) && ((h.has('slow') && !h.any('dont')) || h.has('fast', 'dont'))],
   ['faster', (h) => h.ours && h.length <= 6 && !h.any(...TOPICS) && ((h.has('fast') && !h.any('dont')) || h.has('slow', 'dont'))],
+  ['riddle', (h) => h.ours && h.has('riddle')],
+  ['letters', (h) => h.ours && h.has('letters') && (h.any('play', 'read', 'make') || h.length <= 2)],
+  ['tables', (h) => h.ours && !h.any('homework') && h.has('tables') && (h.any('play', 'asked') || h.length <= 2)],
+  ['games', (h) => h.ours && h.has('play') && !h.any('homework')],
+  ['hint', (h) => h.ours && h.has('hint')],
+  // The panel uses these three only while a game is on.
+  ['answer', (h) => h.ours && h.has('answer') && !h.any('right', 'wrong', 'homework')],
+  ['wrong', (h) => h.ours && !h.any('homework') && h.length <= 4 && (h.has('wrong') || h.has('right', 'not'))],
+  ['right', (h) => h.ours && !h.any('homework') && h.length <= 4 && h.has('right')],
   ['thanks', (h) => h.has('thanks') && h.length <= 5],
   ['bye', (h) => h.ours && (h.has('bye') || h.has('good', 'night'))],
   ['who', (h) => h.ours && h.has('you') && h.any('who', 'list') && !h.any('homework', 'work', 'read')],
@@ -123,7 +140,7 @@ const COMMANDS = [
   ['homework', (h) => about(h) && !h.any('who') && h.any('homework', 'work') && !h.any('not') && (h.any('what', 'read', 'many') || h.has('got'))],
   ['done', (h) => about(h) && !h.any('you') && ((h.has('who') && h.any('did')) || (h.has('list') && (h.any('read', 'homework', 'did') || h.length === 1)))],
   ['hello', (h) => h.length <= 6 && h.ours && (h.first('hello') || h.has('good', 'daytime'))],
-  ['more', (h) => h.ours && h.has('more') && h.length <= 4 && !h.any('not', ...TOPICS)],
+  ['more', (h) => h.ours && h.any('more', 'on') && h.length <= 4 && !h.any('not', ...TOPICS.filter((t) => t !== 'on'))],
 ];
 
 /**

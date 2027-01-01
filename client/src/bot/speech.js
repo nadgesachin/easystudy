@@ -6,7 +6,7 @@ const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 export const canListen = Boolean(Recognition);
 
 const CODE = { hi: 'hi-IN', en: 'en-IN' };
-const PITCH = 1.25;
+const PITCH = 1.25; // Copy Bhai's own
 
 // Voices that gave an error. Many come over the internet, so they get a new chance when it is back.
 const failed = new Set();
@@ -47,13 +47,13 @@ export function parts(text, max = 140) {
 }
 
 /** Says one part. Gives '' when it went well, 'late' when the device never answered, or the browser's error. */
-function utter(part, lang, voice, rate) {
+function utter(part, lang, voice, { rate, pitch }) {
   return new Promise((resolve) => {
     let started = false;
     const utterance = new SpeechSynthesisUtterance(part);
     if (voice) utterance.voice = voice;
     Object.assign(utterance, {
-      lang: voice?.lang ?? CODE[lang], rate, pitch: PITCH, onstart: () => { started = true; }, onend: () => resolve(''), onerror: (e) => resolve(e.error || 'failed'),
+      lang: voice?.lang ?? CODE[lang], rate, pitch, onstart: () => { started = true; }, onend: () => resolve(''), onerror: (e) => resolve(e.error || 'failed'),
     });
     // Some devices never report the end. Do not leave the bot "talking" for ever.
     setTimeout(() => resolve(started ? '' : 'late'), 4000 + part.length * 150 / rate);
@@ -65,8 +65,11 @@ function utter(part, lang, voice, rate) {
 const NOT_THE_VOICE = ['', 'canceled', 'interrupted', 'not-allowed'];
 let onTrouble = () => {};
 
-/** Speaks, then gives true. Gives false if something else was said or stopped it on the way. */
-export async function say(text) {
+/**
+ * Speaks, then gives true. Gives false if something else was said or stopped it on the way.
+ * It is Copy Bhai unless another rate and pitch are given, as for a parent who has the homework read out.
+ */
+export async function say(text, { rate = SPEEDS[settings.speed], pitch = PITCH } = {}) {
   hush();
   if (!canSpeak) return true;
   const mine = turn;
@@ -75,15 +78,14 @@ export async function say(text) {
   let trouble = false;
   for (const part of parts(text)) {
     if (turn !== mine) return false;
-    const rate = SPEEDS[settings.speed];
     const voice = choose();
-    let error = await utter(part, lang, voice, rate);
+    let error = await utter(part, lang, voice, { rate, pitch });
     if (turn !== mine) return false;
     if (!NOT_THE_VOICE.includes(error) && voice) {
       failed.add(voice.voiceURI);
       const next = choose();
       // A late voice may still begin, so it is stopped before another one says the same.
-      if (next && !failed.has(next.voiceURI)) { window.speechSynthesis.cancel(); error = await utter(part, lang, next, rate); if (turn !== mine) return false; }
+      if (next && !failed.has(next.voiceURI)) { window.speechSynthesis.cancel(); error = await utter(part, lang, next, { rate, pitch }); if (turn !== mine) return false; }
     }
     if (!NOT_THE_VOICE.includes(error)) { trouble = true; break; }
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { api } from '../api.js';
 import { canSpeak, hush, say } from '../bot/speech.js';
@@ -34,6 +34,15 @@ export function Deck({ child, day, reload }) {
 
   const items = day.items;
   const step = Math.min(at, items.length);
+  // On a small phone the last answer leaves the page scrolled down, and the next card or the sign button would be out of sight.
+  const deck = useRef(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step && !fresh) return;
+    shown.current = step;
+    if (deck.current.getBoundingClientRect().top >= 0) return;
+    deck.current.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [step, fresh]);
   const go = (to) => { hush(); setBack(to < step); setAt(to); };
   const ready = items.every((i) => complete(answers[i.id]));
   const isSigned = items.every((i) => i.signedAt && same(answers[i.id], signed[i.id]));
@@ -67,8 +76,8 @@ export function Deck({ child, day, reload }) {
   });
 
   return (
-    <section className="deck" aria-label={dayName(day.dueOn, lang)}>
-      <div className="kite-steps">
+    <section className="deck" ref={deck} aria-label={dayName(day.dueOn, lang)}>
+      <div className={`kite-steps${fresh ? ' cheer' : ''}`}>
         {items.map((i, n) => {
           const a = answers[i.id];
           const state = !complete(a) ? 'waiting' : a.answer === 'not_done' ? 'low' : 'up';
@@ -115,7 +124,7 @@ export function Deck({ child, day, reload }) {
 
 function Card({ item, answer, set, next, back }) {
   const { t } = useLang();
-  const readOut = () => say([item.subject, item.title, item.details, item.ask && `${t('बच्चे से पूछें', 'Ask your child')}. ${item.ask}`].filter(Boolean).join('. '), { rate: 0.9 });
+  const readOut = () => say([item.subject, item.title, item.details, item.ask && `${t('बच्चे से पूछें', 'Ask your child')}. ${item.ask}`].filter(Boolean).join('. '), { rate: 0.9, pitch: 1 });
   return (
     <article className={`deck-card ${subjectLook(item.subject).tone} ${back ? 'from-left' : 'from-right'}`}>
       <header>

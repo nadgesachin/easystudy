@@ -4,7 +4,7 @@ import { startAuthentication } from '@simplewebauthn/browser';
 import { api } from '../api.js';
 import { canSpeak, hush, say } from '../bot/speech.js';
 import { dayName, errorText, LangButton, timeText, useLang } from '../lang.jsx';
-import { CountUp, ProgressView } from '../fx.jsx';
+import { CountUp, ProgressView, SubjectIcon, subjectLook } from '../fx.jsx';
 import { Icon } from '../icons.jsx';
 import { forgetPhone, Reminder } from '../Reminder.jsx';
 import { Kite, Sky } from '../sky.jsx';
@@ -97,7 +97,7 @@ function Child({ child, reload }) {
               <>
                 <div className="day-pick">
                   {child.days.length > 1
-                    ? child.days.map((d) => <button type="button" key={d.dueOn} aria-pressed={d === day} onClick={() => setDueOn(d.dueOn)}>{dayName(d.dueOn, lang)}</button>)
+                    ? child.days.map((d) => <button type="button" key={d.dueOn} aria-pressed={d === day} onClick={() => setDueOn(d.dueOn)}><DayLabel day={d.dueOn} signed={d.items.every((i) => i.signedAt)} /></button>)
                     : <h2 className="pill">{dayName(day.dueOn, lang)} {t('के लिए', 'homework')}</h2>}
                 </div>
                 <Deck key={day.dueOn} child={child} day={day} reload={refresh} />
@@ -116,8 +116,8 @@ function Child({ child, reload }) {
               <section className="sheet">
                 <h2>{t('पुराना बाकी काम', 'Older work to finish')}</h2>
                 <p>{t('पूरा करके टीचर को दिखाएँ, फिर ये यहाँ से हट जाएगा।', 'Finish it and show the teacher. It then leaves this list.')}</p>
-                <ul className="ruled">{child.pending.slice(0, 5).map((p) => <Pending key={p.id} item={p} />)}</ul>
-                {child.pending.length > 5 && <details><summary>{t(`और ${child.pending.length - 5}`, `${child.pending.length - 5} more`)}</summary><ul className="ruled">{child.pending.slice(5).map((p) => <Pending key={p.id} item={p} />)}</ul></details>}
+                <ul className="older">{child.pending.slice(0, 5).map((p) => <Pending key={p.id} item={p} />)}</ul>
+                {child.pending.length > 5 && <details><summary>{t(`और ${child.pending.length - 5}`, `${child.pending.length - 5} more`)}</summary><ul className="older">{child.pending.slice(5).map((p) => <Pending key={p.id} item={p} />)}</ul></details>}
               </section>
             )}
           </>
@@ -125,7 +125,7 @@ function Child({ child, reload }) {
         {tab === 'messages' && (
           <section className="sheet">
             <h2>{t('टीचर के मैसेज', 'Messages from the teacher')}</h2>
-            {child.notices.length ? <Messages notices={child.notices} child={child} /> : <p>{t('अभी कोई मैसेज नहीं है।', 'No messages yet.')}</p>}
+            {child.notices.length ? <Messages notices={child.notices} child={child} /> : <div className="empty"><Notebook /><p>{t('अभी कोई मैसेज नहीं है। टीचर कुछ भेजेंगे तो यहीं दिखेगा।', 'No messages yet. What the teacher sends will show here.')}</p></div>}
           </section>
         )}
       </main>
@@ -137,9 +137,16 @@ function Child({ child, reload }) {
   );
 }
 
+/** The weekday large, the date small, and a tick once the day is signed. */
+function DayLabel({ day, signed }) {
+  const { t, lang } = useLang();
+  const part = (options) => new Date(`${day}T00:00:00Z`).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { ...options, timeZone: 'UTC' });
+  return <><b>{part({ weekday: 'long' })}</b><small>{part({ day: 'numeric', month: 'short' })}{signed && <><Icon name="check" /><span className="sr">{t('साइन हो गया', 'Signed')}</span></>}</small></>;
+}
+
 function Pending({ item }) {
   const { t, lang } = useLang();
-  return <li><b>{item.subject}</b> {item.title} <small>{dayName(item.dueOn, lang)}{item.away && `. ${t('बच्चा उस दिन नहीं था या बीमार था', 'Missed while absent or ill')}`}</small></li>;
+  return <li className={subjectLook(item.subject).tone}><span className="book"><SubjectIcon name={item.subject} /></span><div><b>{item.subject}</b><p>{item.title}</p><small>{dayName(item.dueOn, lang)}{item.away && `. ${t('बच्चा उस दिन नहीं था या बीमार था', 'Missed while absent or ill')}`}</small></div></li>;
 }
 
 function Messages({ notices, child }) {
@@ -147,7 +154,7 @@ function Messages({ notices, child }) {
   useEffect(() => hush, []);
   return (
     <ul className="notices">{notices.map((n) => (
-      <li key={n.id}><div className="row between"><p>{n.text}</p>{canSpeak && <button type="button" className="round" onClick={() => say(n.text, { rate: 0.9 })} aria-label={t('सुनो', 'Listen')}><Icon name="sound" /></button>}</div><small>{n.by}, {timeText(n.at, lang)}{n.private && `. ${t(`सिर्फ़ ${child.name} के लिए`, `Only about ${child.name}`)}`}</small></li>
+      <li key={n.id}><div className="row between"><p>{n.text}</p>{canSpeak && <button type="button" className="round" onClick={() => say(n.text, { rate: 0.9, pitch: 1 })} aria-label={t('सुनो', 'Listen')}><Icon name="sound" /></button>}</div><small>{n.by}, {timeText(n.at, lang)}{n.private && `. ${t(`सिर्फ़ ${child.name} के लिए`, `Only about ${child.name}`)}`}</small></li>
     ))}</ul>
   );
 }
